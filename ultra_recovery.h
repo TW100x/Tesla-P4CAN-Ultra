@@ -66,6 +66,7 @@ static void ultraResetForCanRecovery() {
   portEXIT_CRITICAL(&ultraDragMux);
   eapNrAwaitStock=true;
   eapNrWakeConfirmPending=false;
+  eapNrWakeConfirmLeft=0;
   eapNrAttemptMs=eapNrConsumedRxMs=0;
   eapNrStockMs=0;
 }

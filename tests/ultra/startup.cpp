@@ -58,20 +58,36 @@ int main(){
  assert(countTx==before);
  String sleepJson; eapNrStatsAppend(sleepJson);
  assert(sleepJson.find("\"gate\":3")!=String::npos && sleepJson.find("\"gateName\":\"sleep_blocked\"")!=String::npos);
- // After >=6 s sleep gap, a single stray 0x331 frame must NOT trigger continuous 20 Hz replay
+ // After >=6 s sleep gap, 1 or 2 stray 0x331 frames must NOT trigger continuous 20 Hz replay
  eapNrStockMs=tmMs-10000;
  eapNrObserve331(P4_CHASSIS,0x331,6,stock,tmMs);
- assert(eapNrWakeConfirmPending);
+ assert(eapNrWakeConfirmPending && eapNrWakeConfirmLeft==2);
  before=countTx;
  for(int i=0;i<30;i++){tmMs+=30;p4CanLastRxMs[P4_CHASSIS]=tmMs;eapNrTick();}
  assert(countTx==before); // stayed silent on 1-frame sleep check!
- // 2nd stock 0x331 within 2.5 s confirms real wake and resumes replay (gate=1 stock)
+ // 2nd stock 0x331 still stays silent (needs 3rd frame to confirm real wake, #13)
  eapNrObserve331(P4_CHASSIS,0x331,6,stock,tmMs);
- assert(!eapNrWakeConfirmPending);
+ assert(eapNrWakeConfirmPending && eapNrWakeConfirmLeft==1);
+ for(int i=0;i<15;i++){tmMs+=30;p4CanLastRxMs[P4_CHASSIS]=tmMs;eapNrTick();}
+ assert(countTx==before);
+ // 3rd stock 0x331 within 2.5 s confirms real wake and arms bounded 15 s burst (gate=1 stock)
+ eapNrObserve331(P4_CHASSIS,0x331,6,stock,tmMs);
+ assert(!eapNrWakeConfirmPending && eapNrWakeConfirmLeft==0);
  eapNrTick();
  assert(countTx==before+1);
  String awakeJson; eapNrStatsAppend(awakeJson);
  assert(awakeJson.find("\"gate\":1")!=String::npos && awakeJson.find("\"gateName\":\"stock\"")!=String::npos);
+ // Issue #13: Even while parked with ongoing 1 Hz stock 0x331, proactive replay MUST stop after 15 s
+ // so OBD-powered modules never keep the car awake indefinitely!
+ gateParked=true;
+ for(int s=0;s<16;s++){
+   tmMs+=1000; p4CanLastRxMs[P4_CHASSIS]=tmMs;
+   eapNrObserve331(P4_CHASSIS,0x331,6,stock,tmMs);
+   eapNrTick();
+ }
+ before=countTx;
+ for(int i=0;i<40;i++){tmMs+=50;p4CanLastRxMs[P4_CHASSIS]=tmMs;eapNrTick();}
+ assert(countTx==before); // 0 proactive frames after 15 s window expires!
  // Summon Range Unlock (0x309 -> 0x3DB) must work on P4_CHASSIS even if BODY/PARTY are asleep
  p4CanOnline[P4_BODY]=0; p4CanOnline[P4_PARTY]=0; p4CanOnline[P4_CHASSIS]=1;
  assert(sruSetEnabled(true));

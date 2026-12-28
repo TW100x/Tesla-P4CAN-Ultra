@@ -22,6 +22,7 @@ bool requestBlinkerTx(uint8_t d,uint8_t src,uint32_t token,uint32_t now,bool win
 bool sruCarValid=true,sruStockValid=true,sruGoalValid=true;
 uint32_t sruCarEpoch=1,sruStockEpoch=1,eapNrStockMs=1;
 bool eapNrAwaitStock=false,eapNrWakeConfirmPending=false;
+uint8_t eapNrWakeConfirmLeft=0;
 uint32_t eapNrAttemptMs=0,eapNrConsumedRxMs=0;
 #include "ultra_recovery.h"
 static void sample(bool ready=true,int gear=4,bool parked=false) {
@@ -413,7 +414,21 @@ int main(){
  assert(!uStrobeRunning);
  ultraStrobeTick();
  assert(countTx==4 && lastTxFrame.can_id==0x3C2 && (lastTxFrame.data[5]&0xC0u)==0x00u);
- yl=false; activeVehicleProfile=5;
+ // 13f. Issue #8 70 ms near-edge phase-lock: stock 0x249 arriving <=15 ms before edge flips cleanly instead of double-TX stutter
+ yl=false; activeVehicleProfile=5; ultraResetForCanRecovery(); rc=0; tmMs=600000; countTx=0; uStrobeHalfMs=70;
+ ultraStrobeObserve(P4_BODY,0x249,4,s249,tmMs);
+ ultraStrobeSetRunning(true); ultraStrobeTick(); // t=600000 ON
+ assert(countTx==1 && uStrobePullHigh && ((lastTxFrame.data[1]>>4)&3u)==1u);
+ // Stock 0x249 arrives at +60 ms (only 10 ms before 70 ms edge) -> phase-locks immediately to OFF
+ tmMs+=60; ultraStrobeObserve(P4_BODY,0x249,4,s249,tmMs); ultraStrobeTick();
+ assert(countTx==2 && !uStrobePullHigh && ((lastTxFrame.data[1]>>4)&3u)==0u);
+ // 10 ms later (at old 70 ms mark): must NOT double-flip!
+ tmMs+=10; ultraStrobeTick();
+ assert(countTx==2 && !uStrobePullHigh);
+ // Next full 70 ms from phase-locked edge flips cleanly back to ON
+ tmMs+=60; ultraStrobeTick();
+ assert(countTx==3 && uStrobePullHigh && ((lastTxFrame.data[1]>>4)&3u)==1u);
+ uStrobeHalfMs=110;
 
  puts("PASS park, drive, recovery, stale HUD, energy, Drag PB, wink timing/cancel, strobe 0x249+0x3C2, ALC nag gate, and away-park");
 }

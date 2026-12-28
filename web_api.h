@@ -2418,6 +2418,48 @@ static bool wifiApActivate(const String &requestedSsid, const String &requestedP
   return true;
 }
 
+static volatile uint32_t wifiApRecoverCount = 0;
+static uint32_t wifiApLastHealthCheckMs = 0;
+static uint32_t wifiApLastRecoverMs = 0;
+
+static void wifiApMaintenanceTick() {
+  if (canMaintenanceActive() || !p4NetworkApStarted) return;
+  const uint32_t now = (uint32_t)millis();
+  // 1. Auto-wake from Wi-Fi power-save sleep when vehicle drives or wakes from CAN silence
+  if (uWifiAsleep) {
+    if (ultraWifiShouldAutoWake(now) &&
+        (!wifiApLastRecoverMs || (uint32_t)(now - wifiApLastRecoverMs) >= 10000u)) {
+      wifiApLastRecoverMs = now;
+      String ssid = wifiApActiveSsid;
+      String password = wifiApActivePassword;
+      if (!ssid.length() || !password.length()) wifiApLoadConfig(ssid, password);
+      if (wifiApActivate(ssid, password, true)) {
+        ultraWifiMarkAwake();
+        P4CAN_SERIAL_PRINTLN("[Ultra WiFi] AP auto-woken by vehicle activity");
+      }
+    }
+    return;
+  }
+  // 2. Periodic SoftAP health check (every 10 s): auto-recover if ESP-Hosted C5/C6
+  // silently dropped AP mode or lost 192.168.4.1 while CAN stays healthy.
+  if (wifiApLastHealthCheckMs && (uint32_t)(now - wifiApLastHealthCheckMs) < 10000u) return;
+  wifiApLastHealthCheckMs = now;
+  const bool modeOk = (WiFi.getMode() & WIFI_AP) != 0;
+  const bool ipOk = (uint32_t)WiFi.softAPIP() != 0u;
+  if (modeOk && ipOk) return;
+  if (wifiApLastRecoverMs && (uint32_t)(now - wifiApLastRecoverMs) < 15000u) return;
+  wifiApLastRecoverMs = now;
+  String ssid = wifiApActiveSsid;
+  String password = wifiApActivePassword;
+  if (!ssid.length() || !password.length()) wifiApLoadConfig(ssid, password);
+  if (wifiApActivate(ssid, password, true)) {
+    wifiApRecoverCount++;
+    ultraWifiTouch();
+    P4CAN_SERIAL_PRINTF("[P4-CAN WiFi] SoftAP recovered (#%lu) modeOk=%u ipOk=%u\n",
+                        (unsigned long)wifiApRecoverCount, modeOk ? 1u : 0u, ipOk ? 1u : 0u);
+  }
+}
+
 // Called from setup before the web/BLE/USB writer tasks are launched. These
 // boot messages therefore cannot interleave with the USB CAN capture protocol.
 static void wifiApBootStart() {
@@ -2453,6 +2495,7 @@ static String wifiApStatusJson() {
   jw.string("ssid", wifiApJsonEscape(ssid));
   jw.boolean("passwordIsDefault", password == "12345678");
   jw.string("ip", WiFi.softAPIP().toString());
+  jw.u32("apRecoverCount", wifiApRecoverCount);
   jw.string("networkState", p4NetworkPhaseName());
   jw.boolean("hostedWifiStarted", p4NetworkWifiStarted);
   jw.boolean("bleStartupAllowed", p4NetworkAllowsBle());
@@ -7264,6 +7307,8 @@ static void webTask(void *arg) {
   server.on("/update", HTTP_POST, httpOtaFinish, httpOtaUpload);
   server.on("/api/ultra/board/stats", HTTP_GET, httpUltraBoardStats);
   server.on("/api/ultra/board/clear", HTTP_POST, httpUltraBoardClear);
+  server.on("/api/ultra/wifi-sleep/stats",HTTP_GET,httpUltraWifiSleepStats);
+  server.on("/api/ultra/wifi-sleep/update",HTTP_POST,httpUltraWifiSleepUpdate);
 
   if (!vehicleProfileSetupMode && !vehicleProfileNvsError) {
     server.on("/api/lighting/stats",HTTP_GET,httpLightingStats);
@@ -7280,8 +7325,6 @@ static void webTask(void *arg) {
     server.on("/api/ultra/drive/update",HTTP_POST,httpUltraDriveUpdate);
     server.on("/api/ultra/battery/stats",HTTP_GET,httpUltraBatteryStats);
     server.on("/api/ultra/battery/config",HTTP_POST,httpUltraBatteryConfig);
-    server.on("/api/ultra/wifi-sleep/stats",HTTP_GET,httpUltraWifiSleepStats);
-    server.on("/api/ultra/wifi-sleep/update",HTTP_POST,httpUltraWifiSleepUpdate);
     server.on("/api/ultra/strobe/stats",HTTP_GET,httpUltraStrobeStats);
     server.on("/api/ultra/strobe/update",HTTP_POST,httpUltraStrobeUpdate);
     server.on("/api/ultra/can-inspect/snapshot",HTTP_GET,httpUltraInspSnapshot);
@@ -7419,7 +7462,10 @@ static void webTask(void *arg) {
   for (;;) {
     server.handleClient();
     otaFailsafeRebootTick();
-    if (!otaInProgress) ultraWifiSleepTick();
+    if (!otaInProgress) {
+      ultraWifiSleepTick();
+      wifiApMaintenanceTick();
+    }
     p4R79TimingDriverPoll();
     researchCaptureService();
     preheatSettingsService();

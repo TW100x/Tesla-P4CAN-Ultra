@@ -18,6 +18,9 @@ static volatile bool     uWifiSleepEnabled = false;
 static volatile uint8_t  uWifiSleepMin = 5;   // 1..120 minutes
 static volatile bool     uWifiAsleep = false;
 static volatile uint32_t uWifiLastActiveMs = 0;
+static volatile uint32_t uWifiSleepEnterMs = 0;
+static volatile bool     uWifiWasCanSilent = false;
+static volatile uint32_t uWifiWakeCount = 0;
 
 static void ultraWifiSleepLoad() {
   Preferences p;
@@ -56,8 +59,34 @@ static bool ultraWifiSleepNow() {
   uWifiAsleep=WiFi.softAPdisconnect(false);
   uWifiSleepFailed=!uWifiAsleep;
   if(!uWifiAsleep){ultraWifiTouch();return false;}
-  P4CAN_SERIAL_PRINTLN("[Ultra WiFi] AP entered power-save sleep (auto-restores next boot)");
+  uWifiSleepEnterMs = (uint32_t)millis();
+  uWifiWasCanSilent = false;
+  P4CAN_SERIAL_PRINTLN("[Ultra WiFi] AP entered power-save sleep (auto-wakes on drive/CAN wake or next boot)");
   return true;
+}
+
+static bool ultraWifiShouldAutoWake(uint32_t now) {
+  if (!uWifiAsleep) return false;
+  if ((uint32_t)(now - uWifiSleepEnterMs) < 3000u) return false;
+  const uint32_t lastCan = (uint32_t)__atomic_load_n(&lastCanFrameMs, __ATOMIC_RELAXED);
+  const bool canLive = (lastCan != 0u) && ((uint32_t)(now - lastCan) < 2500u);
+  if (!canLive) {
+    if (lastCan == 0u || (uint32_t)(now - lastCan) >= 15000u) {
+      uWifiWasCanSilent = true;
+    }
+    return false;
+  }
+  // Wake when vehicle resumes CAN traffic after >=15 s sleep, or shifts out of Park
+  if (uWifiWasCanSilent || !gateParked) return true;
+  return false;
+}
+
+static void ultraWifiMarkAwake() {
+  uWifiAsleep = false;
+  uWifiSleepFailed = false;
+  uWifiWasCanSilent = false;
+  uWifiWakeCount++;
+  ultraWifiTouch();
 }
 
 static void ultraWifiSleepTick() {
@@ -90,6 +119,7 @@ static String ultraWifiSleepStatsJson() {
   jw.boolean("sleepFailed",uWifiSleepFailed);
   jw.u32("clients", clients);
   jw.u32("remainSec", remainSec);
+  jw.u32("wakeCount", uWifiWakeCount);
   jw.finish();
   return json;
 }

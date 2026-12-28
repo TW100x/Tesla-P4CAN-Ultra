@@ -387,7 +387,13 @@ static void ultraStrobeTick() {
         ultraStrobeDisarmLocked(true);
       } else {
         const uint16_t halfMs = uStrobeHalfMs;
-        if (uStrobeLevelMs == 0 || (uint32_t)(now - uStrobeLevelMs) >= halfMs) {
+        const uint32_t levelAge = uStrobeLevelMs ? (uint32_t)(now - uStrobeLevelMs) : halfMs;
+        // Phase-lock near-edge stock overrides (within 15 ms of the next flip)
+        // directly to the next half-cycle so fast 70 ms strobe never emits a
+        // 10 ms stale-level spike right before flipping on 100 ms 0x249 cars.
+        const bool nearEdgeOverride = uStrobeNeedRxOverride && uStrobeLevelMs != 0u &&
+                                      levelAge + 15u >= halfMs;
+        if (uStrobeLevelMs == 0 || levelAge >= halfMs || nearEdgeOverride) {
           if (uStrobeLevelMs != 0) uStrobePullHigh = !uStrobePullHigh;
           uStrobeLevelMs = now ? now : 1u;
           uStrobeNeedEdgeTx = true;

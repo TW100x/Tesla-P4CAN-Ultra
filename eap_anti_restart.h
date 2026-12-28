@@ -7,14 +7,15 @@
 #define EAP_NR_NS             "features"
 #define EAP_NR_KEY_ON         "eapNrOn"    // independent toggle (default true)
 #define EAP_NR_KEY_FRAME      "eapFrame"   // cached 0x331 payload (2..16 hex chars)
-#define EAP_NR_WINDOW_MS      60000u
+#define EAP_NR_WINDOW_MS      15000u       // bounded 15 s burst (5 s 20 Hz + 10 s 10 Hz); never floods Park forever
 #define EAP_NR_BOOT_BLIND_MS  10000u       // max pre-0x331 blind boot prime (12V sleep safe)
 #define EAP_NR_FAST_WINDOW_MS 5000u
 #define EAP_NR_FAST_PERIOD_MS 50u          // 20 Hz during first 5 s
-#define EAP_NR_PERIOD_MS      100u         // 10 Hz during 5..60 s
+#define EAP_NR_PERIOD_MS      100u         // 10 Hz during 5..15 s
 #define EAP_NR_MAX_FRAME      650u
 #define EAP_NR_STOCK_FRESH_MS 2500u
 #define EAP_NR_MCU_REBOOT_GAP_MS 6000u
+#define EAP_NR_WAKE_CONFIRM_NEED 2u        // need 2 extra stock 0x331 (3 total) after >=6 s gap
 
 static volatile bool     eapNrEnabled = true;
 static uint8_t           eapNrFrame[8] = {};
@@ -33,6 +34,7 @@ static volatile uint32_t eapNrLastReplayMs = 0;
 static volatile uint32_t eapNrAttemptMs=0, eapNrConsumedRxMs=0;
 static volatile bool eapNrAwaitStock=false;
 static volatile bool eapNrWakeConfirmPending=false;
+static volatile uint8_t eapNrWakeConfirmLeft=0;
 static bool eapNrContinuousRx=false;
 static volatile int16_t  eapNrLastErr = 0;
 static volatile uint32_t eapNrArmedMs = 0;
@@ -149,6 +151,7 @@ static bool eapNrSetEnabled(bool on) {
       eapNrAttemptMs=0;
       eapNrLastReplayMs = 0;
       eapNrWakeConfirmPending = false;
+      eapNrWakeConfirmLeft = 0;
     }
   }
   xSemaphoreGive(canTxBarrierMutex);
@@ -193,22 +196,33 @@ static void eapNrObserve331(uint8_t bus, uint32_t id, uint8_t dlc,
   const uint32_t stamp=ms ? ms : 1u;
   // Only renewed source evidence re-arms a lapsed session. Other traffic
   // alone does not establish a restart or validate the cached payload.
-  // After a >=6 s sleep gap, require a 2nd stock 0x331 within 2.5 s before
-  // starting continuous 20 Hz replay so 1-frame sleep checks never wake the car.
+  // After a >=6 s sleep gap, require 3 stock 0x331 frames (gap frame + 2
+  // consecutive frames within 2.5 s each) before starting a bounded 15 s burst
+  // so brief 1-2 frame background sleep checks never wake the vehicle.
   if (eapNrAwaitStock) {
     eapNrArmedMs=stamp;
     eapNrBurst=0;
+    eapNrWakeConfirmLeft=0;
     eapNrWakeConfirmPending=false;
   } else if (eapNrStockMs) {
     const uint32_t gap = (uint32_t)(stamp - eapNrStockMs);
     if (gap >= EAP_NR_MCU_REBOOT_GAP_MS) {
+      eapNrWakeConfirmLeft = EAP_NR_WAKE_CONFIRM_NEED;
       eapNrWakeConfirmPending = true;
-    } else if (eapNrWakeConfirmPending && gap <= EAP_NR_STOCK_FRESH_MS) {
-      eapNrWakeConfirmPending = false;
-      eapNrArmedMs = stamp;
-      eapNrBurst = 0;
+    } else if (eapNrWakeConfirmPending) {
+      if (gap <= EAP_NR_STOCK_FRESH_MS) {
+        if (eapNrWakeConfirmLeft > 0u) eapNrWakeConfirmLeft--;
+        if (eapNrWakeConfirmLeft == 0u) {
+          eapNrWakeConfirmPending = false;
+          eapNrArmedMs = stamp;
+          eapNrBurst = 0;
+        }
+      } else {
+        eapNrWakeConfirmLeft = EAP_NR_WAKE_CONFIRM_NEED;
+      }
     }
   } else {
+    eapNrWakeConfirmLeft = 0;
     eapNrWakeConfirmPending = false;
   }
   eapNrStockMs=stamp;
@@ -233,15 +247,17 @@ static void eapNrObserve331(uint8_t bus, uint32_t id, uint8_t dlc,
   portEXIT_CRITICAL(&serviceSettingsMux);
 }
 
-// Preserve the initial cached window (capped to EAP_NR_BOOT_BLIND_MS before any
-// stock 0x331 is seen). After startup, traffic without a confirmed awake stock
-// 0x331 stream is insufficient to extend or re-arm a session during sleep.
+// Preserve a strictly bounded burst window (10 s max pre-0x331 blind boot
+// prime, 15 s max after armed stock 0x331). Once the burst completes, stop
+// unsolicited periodic TX completely so parked OBD/12V vehicles sleep cleanly;
+// reactive chinaRestoreEcho() continues echoing every live stock 0x331 in <1 ms.
 static bool eapNrWindowActive(uint32_t now, uint32_t rx) {
   if (activeProfileIsYl() || !rx || uint32_t(now-rx)>EAP_NR_PERIOD_MS ||
       eapNrAwaitStock || canUsbPassive() || canTxAdministrativeHold) return false;
   if (eapNrStockMs) {
     if (eapNrWakeConfirmPending) return false;
-    return uint32_t(now-eapNrStockMs)<=EAP_NR_STOCK_FRESH_MS;
+    if (uint32_t(now-eapNrStockMs)>EAP_NR_STOCK_FRESH_MS) return false;
+    return !eapNrArmedMs || uint32_t(now-eapNrArmedMs)<EAP_NR_WINDOW_MS;
   }
   return !eapNrArmedMs || uint32_t(now-eapNrArmedMs)<EAP_NR_BOOT_BLIND_MS;
 }
@@ -258,8 +274,7 @@ static void eapNrTick() {
     eapNrConsumedRxMs=rx;
   } else if (!eapNrContinuousRx || uint32_t(now-rx)>=EAP_NR_PERIOD_MS) return;
   const uint32_t elapsed=eapNrArmedMs ? uint32_t(now-eapNrArmedMs) : 0u;
-  const bool parkedFast = gateParked;
-  const uint32_t periodMs = (elapsed < EAP_NR_FAST_WINDOW_MS || parkedFast)
+  const uint32_t periodMs = (elapsed < EAP_NR_FAST_WINDOW_MS)
       ? EAP_NR_FAST_PERIOD_MS : EAP_NR_PERIOD_MS;
   if (eapNrAttemptMs && uint32_t(now-eapNrAttemptMs)<periodMs) return;
   // Throttle failed attempts too, including lock contention and TX backpressure.

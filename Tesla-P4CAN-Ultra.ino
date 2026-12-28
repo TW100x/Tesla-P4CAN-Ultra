@@ -79,7 +79,7 @@
 #include "text_format_arduino.h"
 #include "json_writer_arduino.h"
 
-#define FW_VERSION "v3.48.7-Ultra"
+#define FW_VERSION "v3.48.8-Ultra"
 
 #include "continuous_ap_fsm_pure.h"
 #include "p4can_core_state.h"
@@ -242,7 +242,10 @@ void setup() {
                   (unsigned)activeVehicleProfile, vehicleProfileNvsError ? "YES" : "NO",
                   vehicleProfileMigrationNotice ? "YES" : "NO");
     ultraBoardTempInit();
-    if (!vehicleProfileNvsError) ultraBoardRecordBoot();
+    if (!vehicleProfileNvsError) {
+      ultraBoardRecordBoot();
+      ultraWifiSleepLoad();
+    }
     if (!p4NetworkPrepare())
       Serial.println("[P4-CAN WiFi] HOSTED_PINS_FAILED: WiFi/BLE initialization blocked");
     wifiApBootStart();

@@ -48,11 +48,18 @@ static bool p4NetworkBeginWifi() {
 
 static bool p4NetworkStartAp(const char *ssid, const char *password) {
   if (!p4NetworkBeginWifi()) return false;
+  // Recover AP mode if SoftAP was stopped by Wi-Fi sleep or dropped transiently
+  // (never calls WIFI_OFF so ESP-Hosted & BLE remain intact).
+  if ((WiFi.getMode() & WIFI_AP) == 0 && !WiFi.mode(WIFI_AP)) {
+    p4NetworkPhase = P4_NET_WIFI_FAILED;
+    return false;
+  }
   if (!WiFi.softAPConfig(IPAddress(192,168,4,1), IPAddress(192,168,4,1), IPAddress(255,255,255,0))) {
     p4NetworkPhase = P4_NET_ADDRESS_FAILED;
     return false;
   }
   if (!WiFi.softAP(ssid, password)) { p4NetworkPhase = P4_NET_AP_FAILED; return false; }
+  WiFi.setSleep(false);
   p4NetworkPhase = P4_NET_READY;
   // This admission gate only opens after the first successful AP start. Runtime
   // SSID changes reuse the active Hosted transport, including an active BLE host.

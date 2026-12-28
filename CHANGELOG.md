@@ -5,6 +5,44 @@
 
 ---
 
+## `v3.48.8-Ultra` — 2026-12-28
+
+### 中文
+- **修复 OBD 常电开启 TLSSC 后车机不休眠 / 频繁唤醒（#13）**（`eap_anti_restart.h` / `ultra_recovery.h` / `tests/ultra/startup.cpp`）：
+  - **严格封顶主动补发窗口并移除 P 挡无限 20 Hz 补发**：`eapNrWindowActive()` 强制以 **`15 秒`（`EAP_NR_WINDOW_MS = 15000 ms`：前 5 s 20 Hz + 后 10 s 10 Hz）** 为硬上限，移除 `eapNrTick()` 中 `|| parkedFast` 绕过，彻底阻断 P 挡下 20 Hz 底盘 `0x331` 广播无限续期导致车机无法休眠的死循环；窗口到期后由 `chinaRestoreEcho()` 对每一帧真实原厂 `0x331` 进行 `< 1 ms` 被动即时回显，零主动唤醒风险；
+  - **收紧休眠体检唤醒确认阈值**：原厂 `0x331` 静默 `≥ 6 秒`后，由原 2 帧收紧为需 2.5 秒内连续收到 **3 帧**原厂 `0x331` 才重武装新一轮 15 秒主动窗口，彻底忽略休眠期间的短暂后台体检。
+- **修复「Wi-Fi 节能休眠」面板三项交互问题（#14）**（`web_api.h` / `Tesla-P4CAN-Ultra.ino` / `zh-CN/dashboard_source.zh-CN.html` / `zh-CN/dashboard_demo.zh-CN.html` / `index_html.h` / `tests/test_ultra_dashboard.js`）：
+  - 将 `/api/ultra/wifi-sleep/stats` 与 `/api/ultra/wifi-sleep/update` 移至安全/设置模式外围路由并在设置模式加载 NVS，消除首次配置或未选车型时报错「控制器不可用 / 保存失败」；
+  - 进入「Wi-Fi 节能休眠」面板时立即触发首帧拉取，不再出现状态卡住「正在载入…」；
+  - 为开关与休眠分钟输入框绑定 `onchange` 自动即时保存并加入 `uWifiSaving` 防竞态锁，彻底解决拨动开关后未点按钮被 1.5 s 轮询打回的问题。
+- **修复 Wi-Fi 热点偶发失联 / 网页断联需断电重启（#15）**（`p4_network.h` / `ultra_wifi_sleep.h` / `web_api.h` / 仪表盘）：
+  - **休眠热点自动唤醒**：开启 Wi-Fi 节能休眠后，检测到车辆挂离 P 挡行车或 CAN 总线静默 `≥ 15 秒` 后重新唤醒时，自动拉起 SoftAP，OBD / 12V 常电用户无需拔插断电；
+  - **SoftAP 后台健康巡检与自愈**：`webTask` 每 10 秒巡检 `WIFI_AP` 模式与 `192.168.4.1` 接口状态，发现异常自动通过 `wifiApActivate()`（带 15 s 限流，并在 `p4NetworkStartAp()` 内无损恢复 `WIFI_AP` + `WiFi.setSleep(false)`，不破坏 ESP-Hosted 与 BLE）无感自愈，并在 `/api/wifi/status` 记录 `apRecoverCount`；
+  - 前端断联判定宽限由 `4.2 s` 放宽至 **`6.5 s`**，减少短时无线抖动造成的误报「已断开」。
+- **远光频闪 70 ms 档位平滑化微调（#8）**（`ultra_strobe.h` / `tests/ultra/runtime.cpp`）：
+  - `0x249` 拨杆覆写新增临近翻转边沿（`≤ 15 ms`）相位锁定，避免原厂 100 ms 帧与 70 ms 半周期拍频产生连续双帧抖动，高频率爆闪更均匀流畅。
+- **新增 USB 串口整包合并刷机固件（#12）**：
+  - 本版本起同步发布 **OTA 网页升级包（`-ota.bin`）** 与 **USB 串口 0x0 整包烧录固件（`-full.bin`，合并 Bootloader + 分区表 + boot_app0 + 主固件）**，均提供 ESP32-C5 与 ESP32-C6 双版本。
+
+### English
+- **Fix OBD Constant-Power Vehicle Insomnia When TLSSC Is Enabled (#13)** (`eap_anti_restart.h`, `ultra_recovery.h`, `tests/ultra/startup.cpp`):
+  - Strictly bounded `eapNrWindowActive()` to **`15 s`** (`EAP_NR_WINDOW_MS = 15000 ms`: 5 s @ 20 Hz + 10 s @ 10 Hz) and removed the `|| parkedFast` bypass in `eapNrTick()` so parked cars never suffer infinite 20 Hz CHASSIS `0x331` flooding while reactive `chinaRestoreEcho()` continues covering every live `0x331` in `< 1 ms`;
+  - Tightened post-sleep wake confirmation (after a `≥ 6 s` gap) from 2 frames to **3 consecutive `0x331` frames** within 2.5 s so brief background sleep checks never trigger unsolicited bursts.
+- **Fix Three Wi-Fi Power-Save Panel UX & Routing Bugs (#14)** (`web_api.h`, `Tesla-P4CAN-Ultra.ino`, dashboards, `index_html.h`, `tests/test_ultra_dashboard.js`):
+  - Registered `/api/ultra/wifi-sleep/*` outside the profile-setup gate and loaded persisted settings in setup mode;
+  - Triggered immediate `fetchUltraWifi()` on `openPanel('panelUltraWifi')`;
+  - Added auto-save on toggle/minutes `onchange` with an in-flight `uWifiSaving` guard so 1.5 s polling never reverts user changes.
+- **Fix Intermittent Wi-Fi AP Dropouts & Auto-Wake on Constant Power (#15)** (`p4_network.h`, `ultra_wifi_sleep.h`, `web_api.h`, dashboards):
+  - Added automatic SoftAP wake from `uWifiAsleep` upon shifting out of Park or CAN resume after `≥ 15 s` silence;
+  - Added `wifiApMaintenanceTick()` (10 s SoftAP mode/IP health check with rate-limited 15 s non-destructive recovery via `p4NetworkStartAp()` + `WiFi.setSleep(false)` without disturbing ESP-Hosted/BLE, reporting `apRecoverCount` in `/api/wifi/status`);
+  - Widened frontend disconnect badge grace from `4.2 s` to **`6.5 s`**.
+- **70 ms High-Beam Strobe Near-Edge Phase-Lock (#8)** (`ultra_strobe.h`, `tests/ultra/runtime.cpp`):
+  - Phase-locks `0x249` stock overrides arriving within `≤ 15 ms` of the next flip edge to eliminate 10 ms beat-frequency double-TX stutter in 70 ms mode.
+- **Added USB Full-Flash Merged Binaries (`0x0`, #12)**:
+  - Releases now include both Web OTA binaries (`-ota.bin`) and merged USB full-flash binaries (`-full.bin`, bootloader + partitions + boot_app0 + app at `0x0`) for both ESP32-C5 and ESP32-C6.
+
+---
+
 ## `v3.48.7-Ultra` — 2026-12-24
 
 ### 中文

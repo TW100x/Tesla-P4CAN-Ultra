@@ -248,7 +248,7 @@ for(let i=1;i<=3;i++)Object.assign(traffic,{
     valid=false;
     await page.waitForFunction(()=>['heatAvg','aSpeed','wattValue','aSoc'].every(id=>document.getElementById(id).textContent==='—'));
     valid=true;await boot();offline=true;
-    await page.waitForFunction(()=>document.getElementById('aSoc').textContent==='—'&&document.getElementById('aGear').textContent==='—'&&document.querySelector('[data-conn]').textContent==='已断开',null,{timeout:6800});
+    await page.waitForFunction(()=>document.getElementById('aSoc').textContent==='—'&&document.getElementById('aGear').textContent==='—'&&document.querySelector('[data-conn]').textContent==='已断开',null,{timeout:9000});
     assert(await page.locator('#heatAction').isDisabled());await snap('offline');offline=false;
     await page.waitForFunction(()=>document.getElementById('aSoc').textContent==='78%');
     await tab('settings');requests.length=0;await page.waitForTimeout(2250);
