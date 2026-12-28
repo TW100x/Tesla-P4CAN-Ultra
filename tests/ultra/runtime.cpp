@@ -19,6 +19,7 @@ bool requestBlinkerTx(uint8_t d,uint8_t src,uint32_t token,uint32_t now,bool win
  return blinkAccept&&blinkerTxArmPure(blinkerTxRequestState,d,src,token,now);
 }
 #include "ultra_wink_wiper.h"
+#include "ultra_rear_belt.h"
 bool sruCarValid=true,sruStockValid=true,sruGoalValid=true;
 uint32_t sruCarEpoch=1,sruStockEpoch=1,eapNrStockMs=1;
 bool eapNrAwaitStock=false,eapNrWakeConfirmPending=false;
@@ -430,5 +431,62 @@ int main(){
  assert(countTx==3 && uStrobePullHigh && ((lastTxFrame.data[1]>>4)&3u)==1u);
  uStrobeHalfMs=110;
 
- puts("PASS park, drive, recovery, stale HUD, energy, Drag PB, wink timing/cancel, strobe 0x249+0x3C2, ALC nag gate, and away-park");
+ // 14. Rear Seatbelt Reminder Suppression (0x3C2 mux0 rear occupancy ON->OFF, preserves front & mux1)
+ ultraResetForCanRecovery();
+ rc=0; tmMs=700000; countTx=0;
+ assert(ultraRearBeltSave(true, URB_MASK_LEFT | URB_MASK_RIGHT));
+ // 14a. mux 1 steering-wheel button frame must NEVER be touched
+ uint8_t rbMux1[8]={0x01,0,0,0,0,0x80,0xAA,0xAA};
+ ultraRearBeltObserve(P4_BODY, 0x3C2, 8, rbMux1, 1, tmMs);
+ assert(countTx==0);
+ // 14b. mux 0 with all 3 rear seats occupied (center=2 in d6[7:6], left=2 in d7[1:0], right=2 in d7[3:2])
+ //      and front bits d6[3:0]=0x0A: only left+right patched to 1, center & front preserved!
+ uint8_t rbMux0[8]={0x00,0,0,0,0,0,0x8A,0x0A};
+ ultraRearBeltObserve(P4_BODY, 0x3C2, 8, rbMux0, 1, tmMs);
+ assert(countTx==1 && lastTxFrame.can_id==0x3C2 && lastTxFrame.data[6]==0x8Au && lastTxFrame.data[7]==0x05u);
+ // 14c. Own echo within <12 ms ignored (no feedback loop)
+ tmMs+=3;
+ ultraRearBeltObserve(P4_BODY, 0x3C2, 8, lastTxFrame.data, 1, tmMs);
+ assert(countTx==1);
+ // 14d. When rear seats are already empty (1=OFF), emits ZERO TX
+ tmMs+=50;
+ uint8_t rbEmpty[8]={0x00,0,0,0,0,0,0x4A,0x05};
+ ultraRearBeltObserve(P4_BODY, 0x3C2, 8, rbEmpty, 1, tmMs);
+ assert(countTx==1);
+ // 14e. When disabled, emits ZERO TX even if seats occupied
+ assert(ultraRearBeltSave(false, URB_MASK_ALL));
+ tmMs+=50;
+ ultraRearBeltObserve(P4_BODY, 0x3C2, 8, rbMux0, 1, tmMs);
+ assert(countTx==1);
+
+ // 15. Issue #17: 100 Hz (10 ms period) 0x3A1 must NEVER be dropped by echo guard, and
+ //     door-open frames must be pre-locked on EVERY single 10 ms tick with zero leaked counters!
+ ultraResetForCanRecovery();
+ rc=0; tmMs=800000; countTx=0;
+ ultraAwayParkSetEnabled(true);
+ uint8_t f3a1[8]={0x08,0x62,0x0B,0x18,0x00,0x28,0x02,0x00}; // door OPEN, unbuckled, seed 0x34
+ for(uint8_t k=0;k<10;k++){
+   tmMs+=10; // exact 100 Hz (10 ms) real VCFRONT stream!
+   f3a1[6]=(uint8_t)(((k&0x0Fu)<<4)|0x02u);
+   f3a1[7]=uApChecksum3a1(f3a1,0x34u);
+   const int before=countTx;
+   ultraAwayParkObserve(P4_BODY,0x3A1,8,f3a1,tmMs);
+   assert(countTx==before+1); // EVERY 10 ms frame pre-locks ctr+1 (0 dropped ticks!)
+   assert((lastTxFrame.data[6]>>4)==((k+1u)&0x0Fu));
+   assert((lastTxFrame.data[3]&0xD0u)==0xC0u && (lastTxFrame.data[0]&0x80u)!=0u);
+ }
+ // Even a 2 ms delayed door-open frame with same ctr must NEVER be suppressed by ctr-echo guard!
+ tmMs+=2;
+ f3a1[6]=(uint8_t)((10u<<4)|0x02u); // same ctr as our last TX (10), but real door=OPEN!
+ f3a1[7]=uApChecksum3a1(f3a1,0x34u);
+ {const int before=countTx; ultraAwayParkObserve(P4_BODY,0x3A1,8,f3a1,tmMs); assert(countTx==before+1);}
+ // 40 ms periodic keep-alive primes counterless 0x102 / 0x3C2 while armed
+ uint8_t d102Closed[8]={0x02,0x00,0,0,0,0,0,0};
+ uint8_t d3c2Closed[8]={0x00,0,0,0,0,0,0x0A,0};
+ tmMs+=20;
+ ultraAwayParkObserve(P4_BODY,0x102,8,d102Closed,tmMs);
+ ultraAwayParkObserve(P4_BODY,0x3C2,8,d3c2Closed,tmMs);
+ {const int before=countTx; tmMs+=45; ultraAwayParkTick(); assert(countTx==before+2);}
+
+ puts("PASS park, drive, recovery, stale HUD, energy, Drag PB, wink timing/cancel, strobe 0x249+0x3C2, rear-belt, 100Hz away-park, and ALC nag gate");
 }

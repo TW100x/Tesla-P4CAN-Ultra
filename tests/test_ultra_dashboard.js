@@ -44,14 +44,14 @@ assert.equal(zlib.gunzipSync(gzip).toString(),html);
     const pending=$('uApStatus').textContent==='正在重试中止请求' && $('uApBeginBtn').disabled;
     renderUltraAmbient({saveFailed:true,connected:true,scan:[]});
     const failed=$('uAmbStatus').textContent.includes('保存未确认');
-    for(const id of ['uApEnable','uAmbEnable','uKdToggle','uStrAuth','uWifiSlpOn'])$(id).dispatchEvent(new Event('change'));
+    for(const id of ['uApEnable','uAmbEnable','uKdToggle','uStrAuth','uWifiSlpOn','uWifiLowPwr','uWifiDrOff','uRbOn'])$(id).dispatchEvent(new Event('change'));
     return {count:ids.length,missed,rows,summary,changes,speed,stale,blocked,restored,pending,failed};
    });
-   assert(report.count>=38);assert.deepEqual(report.missed,[]);assert.equal(report.rows,2);
+   assert(report.count>=39);assert.deepEqual(report.missed,[]);assert.equal(report.rows,2);
    assert(!report.changes.includes('0x118'));assert(report.summary.includes(model===1?'VEHICLE':'CHASSIS'));
    assert.equal(report.speed,'88');assert.deepEqual(report.stale,['—','—']);assert(report.blocked&&report.restored);assert(report.pending&&report.failed);
    await page.waitForTimeout(200);
-   for(const action of ['away-park/control','ambient/update','drive/update','strobe/update','wifi-sleep/update'])
+   for(const action of ['away-park/control','ambient/update','drive/update','strobe/update','wifi-sleep/update','rear-belt/update'])
      assert(posts.includes('/api/ultra/'+action),action);
    assert.deepEqual(errors,[]);
    console.log('PASS offline zh-CN profile',model,report.count,'panels and status/controls');

@@ -5,6 +5,33 @@
 
 ---
 
+## `v3.48.9-Ultra` — 2026-12-29
+
+### 中文
+- **修复离车自动泊入 100 Hz `0x3A1` 吞帧漏洞导致「一开门挂 P 档 / 泊入中途告警」（#17）**（`ultra_away_park.h` / `ultra_recovery.h` / 仪表盘 / `tests/ultra/runtime.cpp`）：
+  - **核心根因修复**：原先 `UAP_ECHO_GUARD_MS = 12 ms` 配合 `uApIsRecentCtrEchoLocked()` 在 `0x3A1` 为 100 Hz（`10 ms` 周期）时，会把 10 ms 后到达的下一帧原厂真实 `ctr+1` 误判为自身回显丢弃，造成隔帧漏发预锁、原厂开门/解安全带报文直接被车机接收而瞬间挂 P 档；现将精确回显窗收紧至 **`4 ms`**、滚码回显窗收紧至 **`3 ms`**，且凡包含真实开门/解安全带/离座标志（`uAp3a1NeedsPatch` / `uAp30aNeedsPatch`）的报文**绝不丢弃**，实现 100 Hz 每一拍滚码无缝锁死；
+  - **无滚码门锁与座椅开关加固**：开启离车泊入后，除收到原厂开门/离座帧 `< 250 µs` 即时覆写与 `+15 ms` 二次补发外，新增 **`40 ms` 周期保活覆写**（`0x102` 关门 + `0x3C2` 占用扣紧），退出或泊完时依然通过 3 轮非阻塞还原恢复原厂状态，不影响离车自动落锁；并在面板写明推荐操作顺序。
+- **新增「Wi-Fi 低发射功率降温（`11 dBm`）」与「挂 D/R 挡自动关闭热点」双独立开关**（`p4_network.h` / `ultra_wifi_sleep.h` / `web_api.h` / 仪表盘）：
+  - **低发射功率降温开关（NVS 持久化）**：支持在标准 `20 dBm` 与低功耗 `11 dBm` 间一键切换，显著降低车内近距场景下 ESP32-C5/C6 芯片发热与电流；
+  - **挂 D/R 挡自动关闭热点开关（NVS 持久化）**：挂入 D/R 挡持续 `3 秒` 后自动软休眠 SoftAP（保留蓝牙与 Hosted，改设置后带 10 s 保护窗），挂回 **P 挡持续 `1 秒`** 或车辆休眠唤醒后自动无损拉起。
+- **新增「后排安全带提醒抑制」独立开关**（`ultra_rear_belt.h` / `can_runtime.h` / `ultra_recovery.h` / `web_api.h` / 仪表盘 / `tests/ultra/runtime.cpp`）：
+  - 位于「功能 → 车况 → 后排安全带抑制」（支持全局搜索），提供总开关及 **左后 / 中后 / 右后** 三座独立开关（NVS 持久化）；
+  - 通过 `BODY 0x3C2 mux0` 仅在所选后排座位检测到占用（`2=ON`）时覆写为空座（`1=OFF`），空座零发送、带 12 ms 防回显保护，严格不碰 `mux1` 方向盘按键和前排占位位（与远光频闪、离车泊入零冲突）；面板实时展示三座占位与收发计数。
+- **同步发布 ESP32-C5 / ESP32-C6 双版本网页 OTA 包（`-ota.bin`）与 USB `0x0` 整包烧录固件（`-full.bin`）**。
+
+### English
+- **Fix 100 Hz `0x3A1` Echo-Guard Frame Drop Causing Door-Open Shift-to-P & Mid-Park Aborts in Walk-Away Autopark (#17)** (`ultra_away_park.h`, `ultra_recovery.h`, dashboards, `tests/ultra/runtime.cpp`):
+  - Tightened exact-payload echo guard from `12 ms` to **`4 ms`** and counter-echo guard to **`3 ms`**, and bypassed counter-echo suppression whenever a real `0x3A1` or `0x30A` frame carries unbuckled/door-open/leaving flags (`uAp3a1NeedsPatch` / `uAp30aNeedsPatch`), eliminating the 50% counter-leak window on 100 Hz (`10 ms`) `0x3A1` buses;
+  - Added clean **`40 ms` periodic keep-alive priming** for counterless `0x102` (door closed) and `0x3C2` (buckled/occupied) while Walk-Away Autopark is armed/active (with existing 3-pass non-blocking stock restoration on DONE/ABORT/OFF for Walk-Away Lock).
+- **Added Independent Wi-Fi Low TX Power (`11 dBm`) & D/R Gear Auto-Off Switches** (`p4_network.h`, `ultra_wifi_sleep.h`, `web_api.h`, dashboards):
+  - NVS-persisted toggle between standard `20 dBm` and low-heat `11 dBm` TX power for ESP32-C5/C6;
+  - NVS-persisted toggle to automatically sleep SoftAP 3 s after entering D/R gear (with 10 s post-config grace) and restore SoftAP cleanly 1 s after shifting back to P (or on CAN wake), without interrupting BLE/Hosted.
+- **Added Independent Rear Seatbelt Reminder Suppression Switch** (`ultra_rear_belt.h`, `can_runtime.h`, `ultra_recovery.h`, `web_api.h`, dashboards, `tests/ultra/runtime.cpp`):
+  - NVS-persisted master toggle + per-seat toggles (Rear Left / Center / Right) targeting `BODY 0x3C2 mux0` occupancy bits (`2=ON -> 1=OFF`), zero TX when empty, 12 ms echo guard, strictly isolated from `mux1` steering buttons and front-seat bits.
+- **Shipped Dual ESP32-C5 & ESP32-C6 OTA (`-ota.bin`) and USB Full-Flash (`-full.bin`, offset `0x0`) Binaries**.
+
+---
+
 ## `v3.48.8-Ultra` — 2026-12-28
 
 ### 中文

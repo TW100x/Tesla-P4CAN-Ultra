@@ -69,9 +69,11 @@ static constexpr uint32_t UAP_DONE_DISARM_MS       = 1500u;
 static constexpr uint32_t UAP_PARKED_CONFIRM_MS    = 400u;
 static constexpr uint8_t  UAP_RESTORE_PASSES       = 3u;
 static constexpr uint32_t UAP_RESTORE_INTERVAL_MS  = 15u;
-static constexpr uint32_t UAP_ECHO_GUARD_MS        = 12u;
+static constexpr uint32_t UAP_ECHO_GUARD_MS        = 4u;  // exact memcmp own-echo window (<4 ms; never eats 100 Hz 10 ms stock!)
+static constexpr uint32_t UAP_CTR_ECHO_GUARD_MS    = 3u;  // ctr-echo guard (<3 ms, bypassed whenever real door/belt needs patch)
 static constexpr uint32_t UAP_DUAL_MUX_FRESH_MS    = 500u;
 static constexpr uint32_t UAP_REINFORCE_DELAY_MS   = 15u;
+static constexpr uint32_t UAP_KEEPALIVE_MS         = 40u; // periodic keep-alive for counterless 0x3C2 / 0x102 while armed/parking
 
 struct UapFrameCache {
   bool     valid;
@@ -299,7 +301,11 @@ static inline bool uApIsOwnEchoLocked(const UapTxGuard &g, const uint8_t *data,
 }
 
 static inline bool uApIsRecentCtrEchoLocked(const UapTxGuard &g, uint8_t ctr, uint32_t now) {
-  return g.valid && g.lastTxCtr == ctr && (uint32_t)(now - g.lastTxMs) < UAP_ECHO_GUARD_MS;
+  return g.valid && g.lastTxCtr == ctr && (uint32_t)(now - g.lastTxMs) < UAP_CTR_ECHO_GUARD_MS;
+}
+
+static inline bool uAp30aNeedsPatch(const uint8_t *d) {
+  return ((d[0] & 0x07u) != 0x01u) || ((d[0] & 0x18u) != 0x08u);
 }
 
 static inline void uApRecordGuardLocked(UapTxGuard &g, const uint8_t *data, uint8_t dlc,
@@ -392,10 +398,10 @@ static inline bool uApPatch3a1(uint8_t *d, uint8_t dlc, bool bumpCtr,
 }
 
 // 0x3C2 mux0: byte6 bit0-1 frontBuckleSwitch (2=ON), bit2-3 frontOccupancySwitch (2=ON -> 0x08)
-static inline bool uApPatch3c2(uint8_t *d, uint8_t dlc) {
+static inline bool uApPatch3c2(uint8_t *d, uint8_t dlc, bool alwaysSync = false) {
   if (!d || dlc != 8u || (d[0] & 0x03u) != 0u) return false;
   const uint8_t next6 = (uint8_t)((d[6] & 0xF0u) | 0x0Au);
-  if (d[6] == next6) return false;
+  if (!alwaysSync && d[6] == next6) return false;
   d[6] = next6;
   return true;
 }
@@ -408,7 +414,8 @@ static inline bool uApPatch3c2(uint8_t *d, uint8_t dlc) {
 //   byte3 bit7   = frontIntSwitchPressed -> 0
 //   byte7 bit6   = frontHandlePulledPersist -> 0
 static inline bool uApPatch102(uint8_t *d, uint8_t dlc,
-                               bool knowLatchSw = false, bool closedLatchSw = false) {
+                               bool knowLatchSw = false, bool closedLatchSw = false,
+                               bool alwaysSync = false) {
   if (!d || dlc != 8u) return false;
   uint8_t before[8];
   memcpy(before, d, 8u);
@@ -419,7 +426,7 @@ static inline bool uApPatch102(uint8_t *d, uint8_t dlc,
   }
   d[3] &= (uint8_t)~0x80u;
   d[7] &= (uint8_t)~0x40u;
-  return memcmp(before, d, 8u) != 0;
+  return alwaysSync || memcmp(before, d, 8u) != 0;
 }
 
 // 0x2E1 VCFRONT_status mux0: byte6 bit1=anyClosureOpen, bit2=anyDoorOpen -> clear
@@ -750,7 +757,7 @@ static void ultraAwayParkObserve(uint8_t bus, uint32_t id, uint8_t dlc,
     portENTER_CRITICAL(&uApMux);
     uApRx30aTotal++;
     ignoreEcho = uApIsOwnEchoLocked(uApGuard30a[bus], data, dlc, stamp) ||
-                 uApIsRecentCtrEchoLocked(uApGuard30a[bus], rxCtr, stamp);
+                 (!uAp30aNeedsPatch(data) && uApIsRecentCtrEchoLocked(uApGuard30a[bus], rxCtr, stamp));
     if (!ignoreEcho) {
       seedOk = uApAcceptSeedLocked(uApSeed30a[bus], obsSeed, rxCtr, stamp,
                                    uApKnownSeed30a(obsSeed), seed);
@@ -794,7 +801,7 @@ static void ultraAwayParkObserve(uint8_t bus, uint32_t id, uint8_t dlc,
     portENTER_CRITICAL(&uApMux);
     uApRx3a1Total++;
     ignoreEcho = uApIsOwnEchoLocked(uApGuard3a1[bus], data, 8u, stamp) ||
-                 (isDriver && uApIsRecentCtrEchoLocked(uApGuard3a1[bus], rxCtr, stamp));
+                 (isDriver && !uAp3a1NeedsPatch(data) && uApIsRecentCtrEchoLocked(uApGuard3a1[bus], rxCtr, stamp));
     if (!ignoreEcho) {
       seedOk = uApAcceptSeedLocked(uApSeed3a1[bus], obsSeed, rxCtr, stamp,
                                    uApKnownSeed3a1(obsSeed), seed);
@@ -1024,24 +1031,34 @@ static void ultraAwayParkTick() {
     closedSw = uApClosedLatchSwVal;
     for (uint8_t b = 0; b < P4_CAN_COUNT; ++b) {
       if (uApStock3c2[b].valid && uApStock3c2[b].dlc == 8u &&
-          uApStock3c2[b].ms != uAp3c2ReinforcedMs[b]) {
+          (uint32_t)(now - uApStock3c2[b].ms) <= UAP_SIM_FRESH_MS) {
         const uint32_t age = (uint32_t)(now - uApStock3c2[b].ms);
-        if (age >= UAP_REINFORCE_DELAY_MS && age <= 45u) {
+        const bool fastRein = (uApStock3c2[b].ms != uAp3c2ReinforcedMs[b]) &&
+            age >= UAP_REINFORCE_DELAY_MS && age <= 45u;
+        const bool keepAlive = uApGuard3c2[b].valid
+            ? ((uint32_t)(now - uApGuard3c2[b].lastTxMs) >= UAP_KEEPALIVE_MS)
+            : (age >= UAP_KEEPALIVE_MS);
+        if (fastRein || keepAlive) {
           memcpy(r3c2Data[b], uApStock3c2[b].data, 8u);
-          if (uApPatch3c2(r3c2Data[b], 8u)) {
+          if (uApPatch3c2(r3c2Data[b], 8u, keepAlive)) {
             rein3c2[b] = true;
-            uAp3c2ReinforcedMs[b] = uApStock3c2[b].ms;
+            if (fastRein) uAp3c2ReinforcedMs[b] = uApStock3c2[b].ms;
           }
         }
       }
       if (uApStock102[b].valid && uApStock102[b].dlc == 8u &&
-          uApStock102[b].ms != uAp102ReinforcedMs[b]) {
+          (uint32_t)(now - uApStock102[b].ms) <= UAP_SIM_FRESH_MS) {
         const uint32_t age = (uint32_t)(now - uApStock102[b].ms);
-        if (age >= UAP_REINFORCE_DELAY_MS && age <= 45u) {
+        const bool fastRein = (uApStock102[b].ms != uAp102ReinforcedMs[b]) &&
+            age >= UAP_REINFORCE_DELAY_MS && age <= 45u;
+        const bool keepAlive = uApGuard102[b].valid
+            ? ((uint32_t)(now - uApGuard102[b].lastTxMs) >= UAP_KEEPALIVE_MS)
+            : (age >= UAP_KEEPALIVE_MS);
+        if (fastRein || keepAlive) {
           memcpy(r102Data[b], uApStock102[b].data, 8u);
-          if (uApPatch102(r102Data[b], 8u, knowSw, closedSw)) {
+          if (uApPatch102(r102Data[b], 8u, knowSw, closedSw, keepAlive)) {
             rein102[b] = true;
-            uAp102ReinforcedMs[b] = uApStock102[b].ms;
+            if (fastRein) uAp102ReinforcedMs[b] = uApStock102[b].ms;
           }
         }
       }

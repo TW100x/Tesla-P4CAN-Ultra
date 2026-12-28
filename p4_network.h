@@ -10,6 +10,7 @@ enum P4NetworkPhase : uint8_t {
 static bool p4NetworkPinsReady = false;
 static bool p4NetworkWifiStarted = false;
 static bool p4NetworkApStarted = false;
+static volatile bool p4NetworkLowTxPower = false;
 static P4NetworkPhase p4NetworkPhase = P4_NET_NOT_STARTED;
 static uint32_t p4NetworkHostVersion[3] = {};
 static uint32_t p4NetworkSlaveVersion[3] = {};
@@ -46,6 +47,11 @@ static bool p4NetworkBeginWifi() {
   return true;
 }
 
+static inline void p4NetworkApplyTxPower() {
+  if (!p4NetworkWifiStarted) return;
+  WiFi.setTxPower(p4NetworkLowTxPower ? WIFI_POWER_11dBm : WIFI_POWER_19_5dBm);
+}
+
 static bool p4NetworkStartAp(const char *ssid, const char *password) {
   if (!p4NetworkBeginWifi()) return false;
   // Recover AP mode if SoftAP was stopped by Wi-Fi sleep or dropped transiently
@@ -60,6 +66,7 @@ static bool p4NetworkStartAp(const char *ssid, const char *password) {
   }
   if (!WiFi.softAP(ssid, password)) { p4NetworkPhase = P4_NET_AP_FAILED; return false; }
   WiFi.setSleep(false);
+  p4NetworkApplyTxPower();
   p4NetworkPhase = P4_NET_READY;
   // This admission gate only opens after the first successful AP start. Runtime
   // SSID changes reuse the active Hosted transport, including an active BLE host.

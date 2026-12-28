@@ -107,7 +107,7 @@ for(let i=1;i<=3;i++)Object.assign(traffic,{
     assert.equal(await page.locator('#wattValue').textContent(),'18.6');
     assert.equal(await page.locator('#heatGoal').textContent(),'35');
     assert.deepEqual(await pinIds(),defaults);
-    assert.equal(await page.locator('.aRows [data-item]').count(),44);
+    assert.equal(await page.locator('.aRows [data-item]').count(),45);
     assert.equal(await page.locator('main[data-page=home] img').count(),0);
     assert(!html.includes('image/webp;base64,'));
     assert.equal(await page.locator('#aGear').innerText(),'D');

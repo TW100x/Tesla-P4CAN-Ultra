@@ -395,6 +395,7 @@ static void p4CanDrainExtra() {
     ultraStrobeObserve(frame.bus,frame.can_id,frame.can_dlc,frame.data,fsdMs);
     ultraHudDragObserve(frame.bus,frame.can_id,frame.can_dlc,frame.data,fsdMs);
     ultraWinkWiperObserve(frame.bus,frame.can_id,frame.can_dlc,frame.data,fsdEpoch,fsdMs);
+    ultraRearBeltObserve(frame.bus,frame.can_id,frame.can_dlc,frame.data,fsdEpoch,fsdMs);
     ultraInspObserve(frame.bus,frame.can_id,frame.can_dlc,frame.data,fsdMs);
     if (p4CanOnline[p4CanBusExtra()]) p4CanExtraFresh = true;
     researchCaptureObserve(RESEARCH_CAPTURE_BUS_EXTRA, frame.can_id, frame.can_dlc, frame.data);
@@ -540,6 +541,7 @@ static void canTaskNativeA(void* arg) {
         ultraStrobeObserve(rxf.bus,rxf.can_id,rxf.can_dlc,rxf.data,prefetchedRxMs[bi]);
         ultraHudDragObserve(rxf.bus,rxf.can_id,rxf.can_dlc,rxf.data,prefetchedRxMs[bi]);
         ultraWinkWiperObserve(rxf.bus,rxf.can_id,rxf.can_dlc,rxf.data,countryRxEpoch,prefetchedRxMs[bi]);
+        ultraRearBeltObserve(rxf.bus,rxf.can_id,rxf.can_dlc,rxf.data,countryRxEpoch,prefetchedRxMs[bi]);
         ultraInspObserve(rxf.bus,rxf.can_id,rxf.can_dlc,rxf.data,prefetchedRxMs[bi]);
         fsdSettingsObserve(rxf.bus,rxf.can_id,rxf.can_dlc,rxf.data,countryRxEpoch,prefetchedRxMs[bi]);
         fsdSettingsExtra(rxf,countryRxEpoch,prefetchedRxMs[bi]);

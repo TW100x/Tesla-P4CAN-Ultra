@@ -79,7 +79,7 @@
 #include "text_format_arduino.h"
 #include "json_writer_arduino.h"
 
-#define FW_VERSION "v3.48.8-Ultra"
+#define FW_VERSION "v3.48.9-Ultra"
 
 #include "continuous_ap_fsm_pure.h"
 #include "p4can_core_state.h"
@@ -98,6 +98,7 @@
 #include "ultra_hud_drag.h"
 #include "ultra_wink_wiper.h"
 #include "ultra_away_park.h"
+#include "ultra_rear_belt.h"
 #include "ultra_fast_boot.h"
 #include "ultra_storage_guard.h"
 #include "ultra_board_diag.h"
@@ -280,6 +281,7 @@ void setup() {
   ultraStrobeLoad();
   ultraDragLoad();
   ultraWinkWiperLoad();
+  ultraRearBeltLoad();
   ultraAmbientLoad();
   lightingSettingsLoad();
   continuousApControlLoad();

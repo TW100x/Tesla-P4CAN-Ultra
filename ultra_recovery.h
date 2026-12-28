@@ -51,6 +51,7 @@ static void ultraResetForCanRecovery() {
   uStrobePulls=0;uStrobeNeedRxOverride=uStrobeNeedEdgeTx=false;
   portEXIT_CRITICAL(&ultraStrobeMux);
   ultraWinkStop();
+  ultraRearBeltResetForCanRecovery();
   portENTER_CRITICAL(&sruMux);
   sruCarEpoch=sruStockEpoch=0;
   sruCarValid=sruStockValid=sruGoalValid=false;

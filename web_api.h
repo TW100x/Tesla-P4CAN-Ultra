@@ -5052,15 +5052,29 @@ static void httpUltraWifiSleepUpdate(){
   if(server.arg("action")=="sleepNow"){
     server.send(202,"application/json",R"({"ok":true,"pending":true})");
     delay(80);
-    if(!ultraWifiSleepNow())ultraWifiTouch();
+    if(!ultraWifiSleepNow(false))ultraWifiTouch();
     return;
   }
   bool on=uWifiSleepEnabled;
   uint8_t mins=uWifiSleepMin;
+  bool lowPwr=uWifiLowPower;
+  bool drOff=uWifiDrAutoOff;
   if(server.hasArg("enabled")) httpBoolArg("enabled",on);
   if(server.hasArg("minutes")) mins=(uint8_t)constrain(server.arg("minutes").toInt(),1,120);
-  if(!ultraWifiSleepSave(on,mins)){server.send(503,"application/json","{\"error\":\"save-failed\"}");return;}
+  if(server.hasArg("lowPower")) httpBoolArg("lowPower",lowPwr);
+  if(server.hasArg("drAutoOff")) httpBoolArg("drAutoOff",drOff);
+  if(!ultraWifiSleepSave(on,mins,lowPwr,drOff)){server.send(503,"application/json","{\"error\":\"save-failed\"}");return;}
   server.send(200,"application/json",ultraWifiSleepStatsJson());
+}
+static void httpUltraRearBeltStats(){ultraWifiTouch();server.send(200,"application/json",ultraRearBeltStatsJson());}
+static void httpUltraRearBeltUpdate(){
+  ultraWifiTouch();
+  bool on=uRbEnabled;
+  uint8_t mask=uRbSeatMask;
+  if(server.hasArg("enabled")) httpBoolArg("enabled",on);
+  if(server.hasArg("mask")) mask=(uint8_t)constrain(server.arg("mask").toInt(),1,7);
+  if(!ultraRearBeltSave(on,mask)){server.send(503,"application/json","{\"error\":\"save-failed\"}");return;}
+  server.send(200,"application/json",ultraRearBeltStatsJson());
 }
 static void httpUltraStrobeStats(){ultraWifiTouch();server.send(200,"application/json",ultraStrobeStatsJson());}
 static void httpUltraStrobeUpdate(){
@@ -7334,6 +7348,8 @@ static void webTask(void *arg) {
     server.on("/api/ultra/drag/control",HTTP_POST,httpUltraDragControl);
     server.on("/api/ultra/wink-wiper/stats",HTTP_GET,httpUltraWinkWiperStats);
     server.on("/api/ultra/wink-wiper/update",HTTP_POST,httpUltraWinkWiperUpdate);
+    server.on("/api/ultra/rear-belt/stats",HTTP_GET,httpUltraRearBeltStats);
+    server.on("/api/ultra/rear-belt/update",HTTP_POST,httpUltraRearBeltUpdate);
     server.on("/api/ultra/away-park/stats",HTTP_GET,httpUltraAwayParkStats);
     server.on("/api/ultra/away-park/control",HTTP_POST,httpUltraAwayParkControl);
     server.on("/api/ultra/ambient/stats",HTTP_GET,httpUltraAmbientStats);
