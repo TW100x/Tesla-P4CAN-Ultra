@@ -118,6 +118,9 @@ static void httpGearShiftStatus() {
   server.send(200,"application/json",gearShiftStatusToJson());
 }
 static void httpGearShiftConfig() {
+#if !P4_ENABLE_SMART_SHIFT
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   gearshift::Config next=gearShiftConfigSnapshot();
   bool changed=false;
   if(server.hasArg("enabled")) {

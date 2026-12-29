@@ -24,6 +24,7 @@
 #endif
 #include "driver/twai.h"
 #include "pin_config.h"
+#include "fork_config.h"
 
 #ifndef P4CAN_SERIAL_DIAGNOSTICS
 #define P4CAN_SERIAL_DIAGNOSTICS 0
@@ -270,30 +271,66 @@ void setup() {
   nvsSchemaRead();
   (void)(featureConfigMigrateToSchema2() && featureConfigMigrateToSchema3());
   featureCfgLoad();
+#if P4_ENABLE_FSD_VISUAL
   fsdSettingsLoad();
+#endif
+#if P4_ENABLE_SMART_SHIFT
   gearShiftConfigLoad();
+#endif
+#if P4_ENABLE_SERVICE_MODE
   serviceSettingsLoad();
+#endif
+#if P4_ENABLE_EAP_ANTI_RESTART
   eapNrLoad();
+#endif
+#if P4_ENABLE_SUMMON_RANGE
   sruLoad();
+#endif
+#if P4_ENABLE_DRIVE_MODES
   ultraDriveLoad();
+#endif
   ultraBatteryLoad();
   ultraWifiSleepLoad();
+#if P4_ENABLE_STROBE
   ultraStrobeLoad();
+#endif
   ultraDragLoad();
+#if P4_ENABLE_WINK_WIPER
   ultraWinkWiperLoad();
+#endif
+#if P4_ENABLE_REAR_BELT
   ultraRearBeltLoad();
+#endif
+#if P4_ENABLE_AMBIENT_BLE
   ultraAmbientLoad();
+#endif
+#if P4_ENABLE_LIGHTING
   lightingSettingsLoad();
+#endif
+#if P4_ENABLE_CONTINUOUS_AP
   continuousApControlLoad();
+#endif
   nagCfgLoad();
   summonCfgLoad();
+#if P4_ENABLE_ULC
   ulcCfgLoadAndMigrate();
+#endif
   retiredLabSpeedSettingsCleanup();
+#if P4_ENABLE_VISION_CONTROL
   visionControlCfgLoad();
+#endif
+#if P4_ENABLE_AUTO_LC_293
   autoLaneChangeLabCfgLoadAndMigrate();
+#endif
+#if P4_ENABLE_COUNTRY_OVERRIDE
   countryOverrideCfgLoad();
+#endif
+#if P4_ENABLE_R79_MODE
   r79CfgLoad();
+#endif
+#if P4_ENABLE_S3XY_BLE
   s3xyAutoLoadConfig();
+#endif
   nvsSchemaFinalize();
   canBusOffPersistenceLoad();
   preheatMenuLoad();
@@ -360,8 +397,12 @@ void setup() {
     bootCaptureMarkOnce(&bootCapCanInitDoneMs);
   }
   if (!recoveryStartCanTasks()) restartP4CanSafely();
+#if P4_ENABLE_SMART_SHIFT
   if(xTaskCreatePinnedToCore(gearShiftTask,"autoShift",12288,nullptr,2,nullptr,0)!=pdPASS)restartP4CanSafely();
+#endif
+#if P4_ENABLE_LIGHTING
   if(xTaskCreatePinnedToCore(lightingTask,"lighting",4096,nullptr,1,nullptr,0)!=pdPASS)restartP4CanSafely();
+#endif
   bootCaptureMarkOnce(&bootCapCanTasksStartedMs);
 
   BaseType_t retSup = xTaskCreatePinnedToCore(canSupervisorTask, "canSup", 6144, nullptr, 3, &canSupervisorHandle, 0);
@@ -394,6 +435,7 @@ void setup() {
   // S3XY BLE task runs independently on core 0. If Bluetooth Master is OFF it
   // never initializes BLEDevice at all. If ON, the mapper remains lazy with no
   // saved target and auto-initializes for saved targets or explicit commands.
+#if P4_ENABLE_S3XY_BLE
   if (s3xyBluetoothEnabled) {
     BaseType_t retS3xy = xTaskCreatePinnedToCore(s3xyMapperTask, "s3xyMap", 8192, nullptr, 1, &s3xyTaskHandle, 0);
     if (retS3xy != pdPASS) {
@@ -404,9 +446,16 @@ void setup() {
     s3xyTaskHandle = nullptr;
     P4CAN_SERIAL_PRINTLN("S3XY: OFF · BLE task not started");
   }
+#else
+  s3xyBluetoothEnabled = false;
+  s3xyTaskHandle = nullptr;
+  P4CAN_SERIAL_PRINTLN("S3XY: disabled by fork_config.h");
+#endif
 
   P4CAN_SERIAL_PRINTLN("BOOT OK");
+#if P4_ENABLE_AMBIENT_BLE
   ultraAmbientStartTask();
+#endif
   canUsbStartTask();
   __atomic_fetch_add(&canUsbControllerEpoch, 1U, __ATOMIC_RELAXED);
 }

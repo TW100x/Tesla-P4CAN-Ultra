@@ -493,6 +493,9 @@ static void ultraDriveObserve(uint8_t bus, uint32_t id, uint8_t dlc,
 
 // Called from CAN-B service loop: fires immediate 20 ms preemptive burst on trigger
 static void ultraDriveTick() {
+#if !P4_ENABLE_DRIVE_MODES
+  return;
+#endif
   const uint32_t now = (uint32_t)millis();
   uint8_t tpl[8] = {};
   uint8_t dlc = 0;

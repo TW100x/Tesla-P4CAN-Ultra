@@ -66,6 +66,10 @@ static void sruLoad() {
 }
 
 static bool sruSetEnabled(bool on) {
+#if !P4_ENABLE_SUMMON_RANGE
+  (void)on;
+  return false;
+#endif
   if (activeProfileIsYl()) return false;
   if (!canTxBarrierMutex || xSemaphoreTake(canTxBarrierMutex, pdMS_TO_TICKS(100)) != pdTRUE)
     return false;
@@ -119,6 +123,10 @@ static inline void sruBuildPatched3db(uint8_t out[8], const uint8_t stock[8], co
 // Direct P4_CHASSIS TX helper: Standard 3/Y Summon lives entirely on CHASSIS
 // CAN and must NOT be blocked when PARTY CAN is still asleep during remote wake.
 static esp_err_t sruTransmitChassisDirect(const uint8_t payload[8], TickType_t txWait) {
+#if !P4_ENABLE_SUMMON_RANGE
+  (void)payload; (void)txWait;
+  return ESP_ERR_INVALID_STATE;
+#else
   if (!p4CanHandles[P4_CHASSIS] || !p4CanOnline[P4_CHASSIS]) return ESP_ERR_INVALID_STATE;
   twai_message_t f = {};
   f.identifier = 0x3DBu;
@@ -126,10 +134,8 @@ static esp_err_t sruTransmitChassisDirect(const uint8_t payload[8], TickType_t t
   f.rtr = 0;
   f.data_length_code = 8u;
   memcpy(f.data, payload, 8u);
-  const esp_err_t err = twai_transmit_v2(p4CanHandles[P4_CHASSIS], &f, txWait);
-  if (err == ESP_OK) __atomic_add_fetch(&p4CanTxAccepted[P4_CHASSIS], 1U, __ATOMIC_RELAXED);
-  else __atomic_add_fetch(&p4CanTxRejected[P4_CHASSIS], 1U, __ATOMIC_RELAXED);
-  return err;
+  return p4CanSendBusDirect(P4_CHASSIS, &f, txWait);
+#endif
 }
 
 static void sruObserve(uint8_t bus, uint32_t id, uint8_t dlc,
@@ -211,6 +217,9 @@ static void sruObserve(uint8_t bus, uint32_t id, uint8_t dlc,
 }
 
 static void sruTick() {
+#if !P4_ENABLE_SUMMON_RANGE
+  return;
+#endif
   if (activeProfileIsYl()) return;
   portENTER_CRITICAL(&sruMux);
   const bool enabled = sruEnabled;

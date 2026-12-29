@@ -355,6 +355,9 @@ static void ultraStrobeObserve(uint8_t bus, uint32_t id, uint8_t dlc,
 // Called from P4_BODY CAN task (~1 ms loop):
 // Emits stock-synchronized frames on either 0x249 (stalk) or 0x3C2 MUX 1 (button).
 static void ultraStrobeTick() {
+#if !P4_ENABLE_STROBE
+  return;
+#endif
   const uint32_t now = (uint32_t)millis();
   const uint32_t epoch = canTxEpochSnapshot();
   if (!epoch) return;

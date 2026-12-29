@@ -160,6 +160,10 @@ static bool eapNrSetEnabled(bool on) {
 }
 
 static esp_err_t eapNrTransmitChassisDirect(TickType_t txWait) {
+#if !P4_ENABLE_EAP_ANTI_RESTART
+  (void)txWait;
+  return ESP_ERR_INVALID_STATE;
+#else
   uint8_t frameCopy[8] = {};
   uint8_t len = 0;
   bool valid = false;
@@ -178,10 +182,8 @@ static esp_err_t eapNrTransmitChassisDirect(TickType_t txWait) {
   f.rtr = 0;
   f.data_length_code = len;
   for (uint8_t i = 0; i < len; i++) f.data[i] = frameCopy[i];
-  const esp_err_t err = twai_transmit_v2(p4CanHandles[P4_CHASSIS], &f, txWait);
-  if (err == ESP_OK) __atomic_add_fetch(&p4CanTxAccepted[P4_CHASSIS], 1U, __ATOMIC_RELAXED);
-  else __atomic_add_fetch(&p4CanTxRejected[P4_CHASSIS], 1U, __ATOMIC_RELAXED);
-  return err;
+  return p4CanSendBusDirect(P4_CHASSIS, &f, txWait);
+#endif
 }
 
 static int64_t eapNrStartUs=0;
@@ -191,6 +193,10 @@ static volatile bool uBootPrimeRecorded=false;
 // Called next to chinaRestoreEcho() for every stock 0x331, on both CAN paths.
 static void eapNrObserve331(uint8_t bus, uint32_t id, uint8_t dlc,
                             const uint8_t *data, uint32_t ms) {
+#if !P4_ENABLE_EAP_ANTI_RESTART
+  (void)bus; (void)id; (void)dlc; (void)data; (void)ms;
+  return;
+#endif
   if (bus != P4_CHASSIS || id != 0x331u || dlc < 1 || dlc > 8 || !data) return;
   eapNrStockRx++;
   const uint32_t stamp=ms ? ms : 1u;
@@ -263,6 +269,9 @@ static bool eapNrWindowActive(uint32_t now, uint32_t rx) {
 }
 
 static void eapNrTick() {
+#if !P4_ENABLE_EAP_ANTI_RESTART
+  return;
+#endif
   portENTER_CRITICAL(&serviceSettingsMux);
   const bool active=chinaRestoreEnabled && eapNrEnabled;
   portEXIT_CRITICAL(&serviceSettingsMux);

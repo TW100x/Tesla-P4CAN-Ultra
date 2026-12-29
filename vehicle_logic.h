@@ -161,6 +161,9 @@ static inline void setBit(uint8_t *data, int bit, bool val) {
 }
 
 static bool r79Hw3Active() {
+#if !P4_ENABLE_R79_MODE
+  return false;
+#endif
   bool enabled;
   portENTER_CRITICAL(&r79LabMux);
   enabled = r79Hw3Enabled;
@@ -263,6 +266,9 @@ static void isaSuppressionControlSnapshot(bool &enabledOut,
 }
 
 static bool isaSuppressionControlActive() {
+#if !P4_ENABLE_ISA_SUPPRESSION
+  return false;
+#endif
   bool apValid, apActive;
   nagApGateSnapshot(apValid, apActive);
   return isaSuppressionControlSnapshot() && activeProfileIsaSuppressionSupported() &&
@@ -557,6 +563,9 @@ static const char *driverWindowLabConsumeReasonName(uint8_t reason) {
 }
 
 static bool driverWindowLabProfileSupported() {
+#if !P4_ENABLE_DRIVER_WINDOW
+  return false;
+#endif
   return driverWindowLabProfileSupportedPure(
       activeVehicleProfile, activeVehicleTopology);
 }
@@ -646,6 +655,9 @@ static void driverWindowLabResetRuntimeUnderTxBarrier() {
 }
 
 static void driverWindowLabServiceTick() {
+#if !P4_ENABLE_DRIVER_WINDOW
+  return;
+#endif
   const uint32_t now = (uint32_t)millis();
   bool pending = false;
   uint32_t epoch = 0;
@@ -928,6 +940,10 @@ static void ulcSnoozeSetResult(const char *text, uint8_t dir, bool accepted) {
 }
 
 static bool ulcSnoozeRequestActive(uint32_t now) {
+#if !P4_ENABLE_ULC
+  (void)now;
+  return false;
+#endif
   bool pending;
   uint32_t expire;
   portENTER_CRITICAL(&ulcSnoozeMux);
@@ -1156,6 +1172,10 @@ static volatile uint32_t countryOverrideLastMs = 0;
 static uint8_t countryOverrideLastRaw[8] = {};
 
 static bool countryOverrideSetModeWithBarrier(uint8_t mode, uint8_t mapMode = 0xFFu) {
+#if !P4_ENABLE_COUNTRY_OVERRIDE
+  (void)mode; (void)mapMode;
+  return false;
+#endif
   if (!countryOverrideModeValidPure(mode) ||
       (mapMode != 0xFFu && !mapRegionModeValidPure(mapMode)) || !canTxBarrierMutex) return false;
   if (xSemaphoreTake(canTxBarrierMutex, portMAX_DELAY) != pdTRUE) return false;
@@ -1173,6 +1193,10 @@ static bool countryOverrideSetModeWithBarrier(uint8_t mode, uint8_t mapMode = 0x
 // settings remain authoritative until the brief, atomic final publication.
 // One NVS scalar commits both selectors. A failed write never publishes either.
 static bool countryOverrideApplySelection(uint8_t country, uint8_t map) {
+#if !P4_ENABLE_COUNTRY_OVERRIDE
+  (void)country; (void)map;
+  return false;
+#endif
   if (!countryOverrideModeValidPure(country) || !mapRegionModeValidPure(map) ||
       !canTxBarrierMutex) return false;
   Preferences p;
@@ -1217,6 +1241,9 @@ static bool countryOverrideSetLabEnabledWithBarrier(bool enabled, bool persist) 
 }
 
 static bool summonHeartbeatOverrideSupported() {
+#if !P4_ENABLE_SUMMON_HEARTBEAT
+  return false;
+#endif
   return vehicleProfileTopologyValid(activeVehicleProfile, activeVehicleTopology);
 }
 
@@ -3187,6 +3214,9 @@ static void lab3f8ObserveCanB(const twai_message_t &src) {
 }
 
 static bool ulcNoConfirmEnabledSnapshot() {
+#if !P4_ENABLE_ULC
+    return false;
+#endif
     bool enabled;
     portENTER_CRITICAL(&lab3f8Mux);
     enabled = ulcNoConfirmEnabled;
@@ -3195,6 +3225,9 @@ static bool ulcNoConfirmEnabledSnapshot() {
 }
 
 static bool ulcNoConfirmGateOpen() {
+#if !P4_ENABLE_ULC
+    return false;
+#endif
     bool enabled;
     uint8_t timingMode;
     uint8_t state4;
@@ -3314,6 +3347,9 @@ static void uiAutoLaneChangeObserveAndInjectCanB(const twai_message_t &src) {
 }
 
 static uint8_t countryOverrideModeSnapshot() {
+#if !P4_ENABLE_COUNTRY_OVERRIDE
+    return COUNTRY_OVERRIDE_STOCK_PURE;
+#endif
     uint8_t mode;
     portENTER_CRITICAL(&countryOverrideMux);
     mode = countryOverrideMode;
@@ -3322,6 +3358,9 @@ static uint8_t countryOverrideModeSnapshot() {
 }
 
 static uint8_t countryOverrideMapModeSnapshot() {
+#if !P4_ENABLE_COUNTRY_OVERRIDE
+  return MAP_REGION_STOCK_PURE;
+#endif
   portENTER_CRITICAL(&countryOverrideMux);
   const uint8_t mode = countryOverrideMapMode;
   portEXIT_CRITICAL(&countryOverrideMux);
@@ -3329,6 +3368,9 @@ static uint8_t countryOverrideMapModeSnapshot() {
 }
 
 static bool countryOverrideGateOpen() {
+#if !P4_ENABLE_COUNTRY_OVERRIDE
+    return false;
+#endif
     const uint8_t mode = countryOverrideModeSnapshot();
     const R79RuntimeStatus runtime = r79RuntimeStatusSnapshot((uint32_t)millis());
     return countryOverrideGateOpenPure(
@@ -3533,11 +3575,18 @@ static bool lab3f8AnyOverrideSelected() {
     portENTER_CRITICAL(&autoLc293Mux);
     autoLc293 = uiAutoLaneChangeEnabled;
     portEXIT_CRITICAL(&autoLc293Mux);
-    return alc == LAB3F8_ALC_FORCE_ON || blind != LAB3F8_STOCK ||
-           ulcOff != LAB3F8_STOCK || noConfirm || autoLc293;
+    return
+#if P4_ENABLE_ULC
+           alc == LAB3F8_ALC_FORCE_ON || blind != LAB3F8_STOCK ||
+           ulcOff != LAB3F8_STOCK || noConfirm ||
+#endif
+           autoLc293;
 }
 
 static bool visionControlSupported() {
+#if !P4_ENABLE_VISION_CONTROL
+  return false;
+#endif
   return vehicleProfileTopologyValid(activeVehicleProfile, activeVehicleTopology);
 }
 
@@ -3553,6 +3602,9 @@ static uint8_t visionControlBusSnapshot() {
 }
 
 static bool visionControlRequestDisabled() {
+#if !P4_ENABLE_VISION_CONTROL
+  return false;
+#endif
   portENTER_CRITICAL(&r79LabMux);
   const bool disabled = visionControlRequestDisabledState;
   portEXIT_CRITICAL(&r79LabMux);
@@ -3572,6 +3624,10 @@ static void visionControlCacheStock(uint8_t bus, const uint8_t *raw,
 
 // Caller holds the shared TX barrier. No lookup of a different physical bus.
 static bool visionControlGateOpen(uint8_t bus, uint32_t now) {
+#if !P4_ENABLE_VISION_CONTROL
+  (void)bus; (void)now;
+  return false;
+#endif
   if (bus > 1u || !visionControlBusSupported(bus)) return false;
   bool selected; uint8_t configured; VisionControlStockPure stock;
   portENTER_CRITICAL(&r79LabMux);
@@ -3592,6 +3648,10 @@ static bool visionControlGateOpen(uint8_t bus, uint32_t now) {
 }
 
 static bool visionControlApplyFinal(uint8_t *data, uint8_t bus) {
+#if !P4_ENABLE_VISION_CONTROL
+  (void)data; (void)bus;
+  return false;
+#endif
   const uint32_t now = (uint32_t)millis();
   return visionControlApplyPure(data, 8u, visionControlGateOpen(bus, now));
 }
@@ -3618,6 +3678,10 @@ static void visionControlCfgLoad() {
 }
 
 static bool visionControlApplySettings(bool disabled, uint8_t bus) {
+#if !P4_ENABLE_VISION_CONTROL
+  (void)disabled; (void)bus;
+  return false;
+#endif
   if (bus > 1u || !visionControlSupported()) return false;
   if (activeVehicleProfile == VEHICLE_MODEL_YL) bus = VISION_CONTROL_CHASSIS_PURE;
   if (!visionControlBusSupported(bus) || !canTxBarrierMutex) return false;
@@ -3748,11 +3812,18 @@ static void injectDriverAssistControl(const twai_message_t &src) {
     uint8_t confirmTiming;
     portENTER_CRITICAL(&lab3f8Mux);
     uiUlcStalkConfirm = getBit(src.data, 1);
+#if P4_ENABLE_ULC
     selected.alcOffHighwayEnabled =
         lab3f8AlcMode == LAB3F8_ALC_FORCE_ON;
     selected.blindSpotMode = lab3f8UlcBlindMode;
     selected.ulcOffHighwayMode = lab3f8UlcOffHighwayMode;
     selected.confirmFreeEnabled = ulcNoConfirmEnabled;
+#else
+    selected.alcOffHighwayEnabled = false;
+    selected.blindSpotMode = ULC_COMPOSITE_STOCK_PURE;
+    selected.ulcOffHighwayMode = ULC_COMPOSITE_STOCK_PURE;
+    selected.confirmFreeEnabled = false;
+#endif
     selected.summonHeartbeatOverrideEnabled = summonHeartbeatOverrideEnabled;
     selected.summonHeartbeatValue = summonHeartbeatOverrideValue;
     confirmTiming = ulcNoConfirmTimingMode;
@@ -3866,6 +3937,10 @@ static void injectDriverAssistControl(const twai_message_t &src) {
 // Called only after the owner's final authorization, under canTxBarrierMutex.
 // ULC keeps its own stricter freshness/non-Summon gates even on R79 transport.
 static bool ulcSnoozeApplyFinal(uint8_t *data, uint32_t &requestExpire) {
+#if !P4_ENABLE_ULC
+  (void)data; (void)requestExpire;
+  return false;
+#endif
   const uint32_t now = (uint32_t)millis();
   // The caller already owns the nonrecursive TX barrier. Snapshotting it
   // again would fail and return epoch zero, silently dropping every snooze.
@@ -4183,6 +4258,10 @@ static void r79RetrySchedule(
 // gear or DAS does not suppress R79. Only the already-established manual D/R
 // latch blocks TX, while AP or confirmed Summon wins exactly as before.
 static bool r79FastReactiveGateOpen(uint8_t *diagnosticReason) {
+#if !P4_ENABLE_R79_MODE
+  if (diagnosticReason) *diagnosticReason = p4_r79_timing::POLICY_GATE;
+  return false;
+#endif
   uint8_t reason = p4_r79_timing::NONE;
   if (canTxAdministrativeHold) {
     if (diagnosticReason) *diagnosticReason = p4_r79_timing::ADMIN_HOLD;
@@ -5641,6 +5720,10 @@ static void r79CfgLoad() {
 // Save one scalar first; a failed NVS write leaves live behavior untouched.
 // Web handlers are serialized. Publish under the same barrier as final R79 TX.
 static bool r79ApControlApply(const R79ApGateConfigPure &next) {
+#if !P4_ENABLE_R79_MODE
+  (void)next;
+  return false;
+#endif
   if (next.mode > 1u || next.delaySeconds < 2u || next.delaySeconds > 10u ||
       !canTxBarrierMutex) return false;
   portENTER_CRITICAL(&stateMux);

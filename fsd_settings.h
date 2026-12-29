@@ -10,6 +10,9 @@ static uint32_t fsdSettingsMs[2] = {}, fsdSettingsEpoch[2] = {};
 static uint32_t fsdSettingsTxOk = 0, fsdSettingsTxFail = 0;
 // Reuse the application settings namespace so existing reset operations clear it.
 static void fsdSettingsLoad() {
+#if !P4_ENABLE_FSD_VISUAL
+  return;
+#endif
   Preferences prefs;
   uint32_t saved=0;
   if(prefs.begin("features",true)){saved=prefs.getUInt("fsd",0);prefs.end();}
@@ -20,6 +23,10 @@ static void fsdSettingsLoad() {
   }
 }
 static bool fsdSettingsSave(bool enabled,uint8_t values,bool suspendAp=false) {
+#if !P4_ENABLE_FSD_VISUAL
+  (void)enabled; (void)values; (void)suspendAp;
+  return false;
+#endif
   Preferences prefs;
   if(!prefs.begin("features",false)) return false;
   const bool ok=prefs.putUInt("fsd",0x100u|(enabled?0x40u:0u)|(suspendAp?0x80u:0u)|(values&2u))==sizeof(uint32_t);
@@ -27,6 +34,9 @@ static bool fsdSettingsSave(bool enabled,uint8_t values,bool suspendAp=false) {
 }
 // Explicit S3XY action toggles only the persistent master under the final barrier.
 static bool toggleFsdSettingsFromButton(){
+#if !P4_ENABLE_FSD_VISUAL
+  return false;
+#endif
   if(activeProfileIsYl()) return false;
   if(!canTxBarrierMutex||xSemaphoreTake(canTxBarrierMutex,pdMS_TO_TICKS(100))!=pdTRUE)return false;
   portENTER_CRITICAL(&fsdSettingsMux);
@@ -55,6 +65,10 @@ static bool fsdSettingsApBlocked() {
 }
 // Caller holds the final TX barrier. Only selected fields are patched.
 static bool fsdSettingsPatch(uint8_t bus, uint8_t *data) {
+#if !P4_ENABLE_FSD_VISUAL
+  (void)bus; (void)data;
+  return false;
+#endif
   if(activeProfileIsYl() || bus!=P4_CHASSIS || !(data[7]&0x80u)) return false;
   const uint8_t mux=data[0]&7u;
   if(mux!=0u) return false;

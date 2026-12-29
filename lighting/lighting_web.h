@@ -11,6 +11,9 @@ static void httpLightingStats(){
   jw.finish();server.send(200,"application/json",json);
 }
 static void httpLightingUpdate(){
+#if !P4_ENABLE_LIGHTING
+  server.send(403,"application/json","{\"ok\":false,\"error\":\"disabled-by-fork\"}");return;
+#endif
   portENTER_CRITICAL(&lightingSettingsMux);bool permission=lightingPermission;uint8_t mode=lightingBrakeMode;portEXIT_CRITICAL(&lightingSettingsMux);
   if(!server.hasArg("apForcedHighBeam")&&!server.hasArg("dynamicBrakeMode")){server.send(400,"application/json","{\"error\":\"no-setting\"}");return;}
   if(server.hasArg("apForcedHighBeam")&&!httpBoolArg("apForcedHighBeam",permission)){server.send(400,"application/json","{\"error\":\"invalid-permission\"}");return;}

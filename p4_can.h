@@ -235,6 +235,43 @@ static esp_err_t p4CanReadFrame(uint8_t bus, CanFrame *out) {
   return ESP_OK;
 }
 static esp_err_t p4CanReadFrameA(CanFrame *out) { return p4CanReadFrame(p4CanBusA(), out); }
+static volatile uint32_t p4CanTxBlockedByPolicy[P4_CAN_COUNT] = {};
+static inline bool p4ForkTxAllowed(uint8_t bus, uint32_t id, uint8_t dlc, const uint8_t *data, bool extd = false, bool rtr = false) {
+#if P4_FORK_STRICT_TX_ALLOWLIST
+  if (extd || rtr) return false;
+  if (bus == p4CanBusA()) {
+    if (id == 0x370u) return true; // Nag Killer torque
+    if (id == 0x399u) return true; // Nag TSL9 hands-on relief
+    if (id == 0x3C2u) return true; // Nag TSL9 scroll wheel input
+    return false;
+  }
+  if (bus == p4CanBusB()) {
+    // DMS disable ONLY (0x3FD MUX1 bit43)
+    return id == 0x3FDu && dlc == 8u && data && (data[0] & 7u) == 1u;
+  }
+  return false;
+#else
+  (void)bus; (void)id; (void)dlc; (void)data; (void)extd; (void)rtr;
+  return true;
+#endif
+}
+
+static esp_err_t p4CanSendBusDirect(uint8_t bus, const twai_message_t *f, TickType_t wait = 0, uint8_t source = 0u) {
+  if (!f || bus >= P4_CAN_COUNT || !p4CanHandles[bus] || !p4CanOnline[bus]) return ESP_ERR_INVALID_STATE;
+  if (f->data_length_code > 8 || f->identifier > (f->extd ? 0x1fffffffUL : 0x7ffUL)) return ESP_ERR_INVALID_ARG;
+  if (!p4ForkTxAllowed(bus, f->identifier, f->data_length_code, f->data, f->extd != 0, f->rtr != 0)) {
+    __atomic_add_fetch(&p4CanTxBlockedByPolicy[bus], 1U, __ATOMIC_RELAXED);
+    P4_CAN_DIAG_TX(bus, f, ESP_ERR_INVALID_STATE, false, source);
+    return ESP_ERR_INVALID_STATE;
+  }
+  const auto diagToken = P4_CAN_DIAG_TX_BEGIN(bus, f, source);
+  const esp_err_t err = twai_transmit_v2(p4CanHandles[bus], f, wait);
+  P4_CAN_DIAG_TX_END(bus, diagToken, f, err, source);
+  if (err == ESP_OK) __atomic_add_fetch(&p4CanTxAccepted[bus], 1U, __ATOMIC_RELAXED);
+  else __atomic_add_fetch(&p4CanTxRejected[bus], 1U, __ATOMIC_RELAXED);
+  return err;
+}
+
 static esp_err_t p4CanSendFrame(const CanFrame *in, uint8_t source = 0u) {
   (void)source;
   if (!in || in->can_dlc > 8 || (in->can_id & 0x20000000UL)) return ESP_ERR_INVALID_ARG;
@@ -263,6 +300,11 @@ static esp_err_t p4CanSendFrame(const CanFrame *in, uint8_t source = 0u) {
   if (f.identifier > (f.extd ? 0x1fffffffUL : 0x7ffUL)) return ESP_ERR_INVALID_ARG;
   f.data_length_code = in->can_dlc;
   if (!f.rtr) memcpy(f.data, in->data, in->can_dlc);
+  if (!p4ForkTxAllowed(bus, f.identifier, f.data_length_code, f.data, f.extd != 0, f.rtr != 0)) {
+    __atomic_add_fetch(&p4CanTxBlockedByPolicy[bus], 1U, __ATOMIC_RELAXED);
+    P4_CAN_DIAG_TX(bus, &f, ESP_ERR_INVALID_STATE, false, source);
+    return ESP_ERR_INVALID_STATE;
+  }
   const auto timingToken = P4_R79_TIMING_TX_BEGIN(bus, &f, 0);
   const auto diagToken = P4_CAN_DIAG_TX_BEGIN(bus, &f, source);
   const esp_err_t err = twai_transmit_v2(p4CanHandles[bus], &f, 0);
@@ -278,6 +320,11 @@ static esp_err_t p4CanSendB(const twai_message_t *f, TickType_t wait = 0, uint8_
   const uint8_t bus = p4CanBusB();
   if (!f || f->data_length_code > 8 || f->identifier > (f->extd ? 0x1fffffffUL : 0x7ffUL)) {
     return ESP_ERR_INVALID_ARG;
+  }
+  if (!p4ForkTxAllowed(bus, f->identifier, f->data_length_code, f->data, f->extd != 0, f->rtr != 0)) {
+    __atomic_add_fetch(&p4CanTxBlockedByPolicy[bus], 1U, __ATOMIC_RELAXED);
+    P4_CAN_DIAG_TX(bus, f, ESP_ERR_INVALID_STATE, false, source);
+    return ESP_ERR_INVALID_STATE;
   }
   // YL R79 depends on VEHICLE transport and PARTY state, not additional BODY.
   // Only the explicit guarded priority route gets this exception. Ordinary

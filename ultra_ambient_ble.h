@@ -1006,6 +1006,9 @@ static void ultraAmbientTask(void *) {
 }
 
 static void ultraAmbientStartTask() {
+#if !P4_ENABLE_AMBIENT_BLE
+  return;
+#endif
   if (!uAmbTaskHandle) {
     // 10 KB stack gives generous headroom for RISC-V ESP-Hosted BLE scan/connect + NVS.
     (void)xTaskCreatePinnedToCore(ultraAmbientTask, "ultraAmb", 10240, nullptr, 1, &uAmbTaskHandle, 0);

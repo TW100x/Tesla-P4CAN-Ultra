@@ -457,6 +457,9 @@ static inline bool uApSimActiveLocked() {
 }
 
 static inline bool ultraAwayParkIsActive() {
+#if !P4_ENABLE_AWAY_PARK
+  return false;
+#endif
   portENTER_CRITICAL(&uApMux);
   const bool a = ultraAwayParkBusyLocked() || uApEnabled;
   portEXIT_CRITICAL(&uApMux);
@@ -1004,6 +1007,9 @@ static void uApStartLocked(uint32_t now) {
 }
 
 static void ultraAwayParkTick() {
+#if !P4_ENABLE_AWAY_PARK
+  return;
+#endif
   const uint32_t now = (uint32_t)millis();
 
   // 1. Run non-blocking stock restoration passes if scheduled
@@ -1265,6 +1271,10 @@ static bool uApStop(bool disable) {
 }
 
 static bool ultraAwayParkSetEnabled(bool on) {
+#if !P4_ENABLE_AWAY_PARK
+  (void)on;
+  return false;
+#endif
   if (!on) return uApStop(true);
   const uint32_t now = (uint32_t)millis();
   portENTER_CRITICAL(&uApMux);

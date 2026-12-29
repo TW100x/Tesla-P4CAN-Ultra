@@ -98,6 +98,9 @@ static bool serviceSettingsSetMode(uint8_t requestedMode){
 }
 // One enqueue attempt per explicit click; no saved entry request or retry.
 static esp_err_t serviceSettingsEnter(){
+#if !P4_ENABLE_SERVICE_MODE
+  return ESP_ERR_INVALID_STATE;
+#endif
   const uint32_t epoch=canTxEpochSnapshot();
   if(!canTxBarrierMutex||xSemaphoreTake(canTxBarrierMutex,pdMS_TO_TICKS(100))!=pdTRUE)return ESP_ERR_INVALID_STATE;
   esp_err_t err=ESP_ERR_INVALID_STATE;
@@ -111,6 +114,10 @@ static esp_err_t serviceSettingsEnter(){
 // Always observes & logs raw 0x331 into a 64-entry ring buffer (even when restore is OFF).
 // When enabled, double-echoes immediately using the selected byte0 override mode.
 static void chinaRestoreEcho(uint8_t bus,uint32_t id,uint8_t dlc,const uint8_t *data,uint32_t epoch,uint32_t ms){
+#if !P4_ENABLE_SERVICE_MODE
+  (void)bus;(void)id;(void)dlc;(void)data;(void)epoch;(void)ms;
+  return;
+#endif
   if(bus!=P4_CHASSIS||id!=0x331u||dlc<1u||dlc>8u||!data)return;
   portENTER_CRITICAL(&serviceSettingsMux);
   const bool enabled=chinaRestoreEnabled;
@@ -131,8 +138,13 @@ static void chinaRestoreEcho(uint8_t bus,uint32_t id,uint8_t dlc,const uint8_t *
         twai_message_t out={};
         out.identifier=id;out.extd=0;out.rtr=0;out.data_length_code=dlc;
         memcpy(out.data,patched,dlc);
-        const esp_err_t err1=twai_transmit_v2(p4CanHandles[P4_CHASSIS],&out,pdMS_TO_TICKS(1));
-        const esp_err_t err2=twai_transmit_v2(p4CanHandles[P4_CHASSIS],&out,pdMS_TO_TICKS(1));
+#if P4_ENABLE_SERVICE_MODE
+        const esp_err_t err1=p4CanSendBusDirect(P4_CHASSIS,&out,pdMS_TO_TICKS(1));
+        const esp_err_t err2=p4CanSendBusDirect(P4_CHASSIS,&out,pdMS_TO_TICKS(1));
+#else
+        const esp_err_t err1=ESP_ERR_INVALID_STATE;
+        const esp_err_t err2=ESP_ERR_INVALID_STATE;
+#endif
         flags=0x01u|(err1==ESP_OK?0x02u:0u)|(err2==ESP_OK?0x04u:0u);
         if(err1==ESP_OK){addOk++;__atomic_add_fetch(&p4CanTxAccepted[P4_CHASSIS],1U,__ATOMIC_RELAXED);}
         else{addFail++;__atomic_add_fetch(&p4CanTxRejected[P4_CHASSIS],1U,__ATOMIC_RELAXED);}

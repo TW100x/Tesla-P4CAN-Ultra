@@ -145,6 +145,10 @@ static bool ultraWiperSaveConfig(bool on, bool always) {
 
 static void ultraWinkWiperObserve(uint8_t bus, uint32_t id, uint8_t dlc,
                                   const uint8_t *data, uint32_t epoch, uint32_t ms) {
+#if !P4_ENABLE_WINK_WIPER
+  (void)bus; (void)id; (void)dlc; (void)data; (void)epoch; (void)ms;
+  return;
+#endif
   if (!data || bus != P4_BODY) return;
 
   // Model3CAN.dbc 0x249 ID249SCCMLeftStalk:
@@ -185,6 +189,9 @@ static void ultraWiperSent() {
 }
 
 static void ultraWinkTick() {
+#if !P4_ENABLE_WINK_WIPER
+  return;
+#endif
   const uint32_t now=millis();
   bool fresh=false;
   const uint8_t live=ultraHudTurnDirLive(now,fresh);

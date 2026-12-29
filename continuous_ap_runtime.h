@@ -43,6 +43,10 @@ static inline ContApInputs continuousApInputsLocked(uint32_t now,uint32_t e,bool
   return i;
 }
 static inline void continuousApObserveStock(uint8_t bus,uint16_t id,const uint8_t *data,uint8_t dlc,uint32_t e,uint32_t now){
+#if !P4_ENABLE_CONTINUOUS_AP
+  (void)bus;(void)id;(void)data;(void)dlc;(void)e;(void)now;
+  return;
+#endif
   if(!data||dlc>8||activeVehicleProfile==VEHICLE_MODEL_YL||!vehicleProfileTopologyValid(activeVehicleProfile,activeVehicleTopology))return;
   ContApStockFrame f;f.route=bus==1?ContApRoute::ChassisB:(activeVehicleTopology==VEHICLE_TOPOLOGY_TRIPLE_STANDARD?ContApRoute::BodyA:ContApRoute::PartyA);
   f.valid=true;f.id=id;f.dlc=dlc;f.epoch=e;f.rxMs=now;memcpy(f.data,data,dlc);
@@ -131,6 +135,10 @@ static inline bool continuousApCommitCancel(uint32_t now){
   portEXIT_CRITICAL(&continuousApMux);xSemaphoreGive(canTxBarrierMutex);return true;
 }
 static inline void continuousApService(ContApRoute route){
+#if !P4_ENABLE_CONTINUOUS_AP
+  (void)route;
+  return;
+#endif
   const uint32_t now=(uint32_t)millis(),e=canTxEpochSnapshot();const bool busy=continuousApNagBusy();
   if(!e||!continuousApCommitCancel(now))return;
   portENTER_CRITICAL(&continuousApMux);
@@ -155,6 +163,10 @@ static inline void continuousApService(ContApRoute route){
 // Keep NVS outside the TX barrier. Existing settings remain authoritative until
 // the successful save is published together with cancellation under the barrier.
 static inline bool continuousApControlApply(ContApConfig next){
+#if !P4_ENABLE_CONTINUOUS_AP
+  (void)next;
+  return false;
+#endif
   ContApConfig checked;
   if(!continuousApConfigDecodePure(continuousApConfigEncodePure(next),checked)||checked.enabled!=next.enabled||checked.method!=next.method)return false;
   if(next.enabled&&continuousApGestureRoutePure(activeVehicleProfile,activeVehicleTopology,next.method)==ContApRoute::None)return false;
@@ -170,6 +182,9 @@ static inline bool continuousApControlApply(ContApConfig next){
 }
 // Called at boot before CAN tasks; the features namespace also owns factory reset.
 static inline void continuousApControlLoad(){
+#if !P4_ENABLE_CONTINUOUS_AP
+  return;
+#endif
   ContApConfig loaded;Preferences prefs;
   if(prefs.begin("features",true)){continuousApConfigDecodePure(prefs.getUInt("contApCfg",0x100u),loaded);prefs.end();}
   portENTER_CRITICAL(&continuousApMux);continuousApConfig=loaded;++continuousApGeneration;portEXIT_CRITICAL(&continuousApMux);

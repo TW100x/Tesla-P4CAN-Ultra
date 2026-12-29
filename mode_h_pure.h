@@ -643,12 +643,13 @@ static inline bool modeHUpdateVisualRescuePure(
     uint32_t visualWarningEpoch,
     uint32_t visualWarningEnterMs,
     bool visualWarningActive) {
+  (void)visualWarningEnterMs;
   if (visualWarningEpoch != s.visualWarningEpochSeen) {
     s.visualWarningEpochSeen = visualWarningEpoch;
     s.visualRescuePending = c.visualRescueEnabled &&
                             visualWarningEpoch != 0u &&
                             visualWarningActive;
-    s.visualRescuePendingSinceMs = s.visualRescuePending ? visualWarningEnterMs : 0u;
+    s.visualRescuePendingSinceMs = s.visualRescuePending ? nowMs : 0u;
   } else if (!c.visualRescueEnabled || !visualWarningActive) {
     s.visualRescuePending = false;
     s.visualRescuePendingSinceMs = 0u;

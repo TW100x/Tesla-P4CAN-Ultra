@@ -96,6 +96,10 @@ static void ultraRearBeltResetForCanRecovery() {
 
 static void ultraRearBeltObserve(uint8_t bus, uint32_t id, uint8_t dlc,
                                  const uint8_t *data, uint32_t rxEpoch, uint32_t ms) {
+#if !P4_ENABLE_REAR_BELT
+  (void)bus; (void)id; (void)dlc; (void)data; (void)rxEpoch; (void)ms;
+  return;
+#endif
   if (!data || bus != P4_BODY || id != 0x3C2u || dlc != 8u || (data[0] & 0x03u) != 0u) return;
   const uint32_t stamp = ms ? ms : 1u;
   bool shouldSend = false;

@@ -37,6 +37,9 @@ static bool lightingApSnapshot(uint32_t now) {
   return valid && ms!=0u && lightingApGateActivePure(ap,valid,state,ms,now);
 }
 static void lightingSettingsLoad(){
+#if !P4_ENABLE_LIGHTING
+  return;
+#endif
   Preferences p;uint32_t raw=0;
   if(p.begin("features",true)){raw=p.getUInt("lighting",0);p.end();}
   if((raw&~0x107u)==0u&&(raw&0x100u)&&((raw>>1)&3u)<=2u){lightingPermission=(raw&1u)!=0;lightingBrakeMode=(raw>>1)&3u;}
@@ -84,6 +87,9 @@ static void lightingObserve(uint8_t bus,uint32_t id,uint8_t dlc,const uint8_t *d
 static bool ultraWiperRequested(uint32_t now);
 static void ultraWiperSent();
 static void lightingService(){
+#if !P4_ENABLE_LIGHTING
+  return;
+#endif
   const uint32_t now=millis();
   if(!canTxBarrierMutex||xSemaphoreTake(canTxBarrierMutex,0)!=pdTRUE)return;
   const uint32_t epoch=canTxBarrierState.epoch;

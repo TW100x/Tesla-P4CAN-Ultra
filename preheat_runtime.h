@@ -490,6 +490,9 @@ static inline void preheatSessionRestart() {
 // Caller owns preheatSettingsMutex across durable write, readback and RAM
 // publication. CAN auto-off cannot interleave between these three operations.
 static bool preheatSetEnabledLocked(bool enabled) {
+#if !P4_ENABLE_PREHEAT_TX
+  if (enabled) return false;
+#endif
   if (canMaintenanceActive()) return false;
   if (!preheatNvsWrite(PREHEAT_NVS_ENABLED_KEY, enabled)) return false;
   preheatEnabled = enabled;

@@ -160,6 +160,9 @@ static void httpSystemHeap() {
 static void httpPedalMapStats(){server.send(200,"application/json",pedalMapStatsJson());}
 
 static void httpPedalMapSet() {
+#if !P4_ENABLE_PEDAL_MAP
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!activeProfilePedalMapSupported()) {
     server.send(409, "application/json", "{\"ok\":false,\"error\":\"PedalMap is unavailable for current vehicle/CAN topology\"}");
     return;
@@ -2567,6 +2570,9 @@ static bool httpS3xyRequireBluetooth() {
 }
 
 static void httpS3xyBluetoothEnable() {
+#if !P4_ENABLE_S3XY_BLE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!p4CanGpioValid) {
     server.send(409, "application/json", "{\"ok\":false,\"error\":\"Repair CAN GPIO and reboot before enabling Bluetooth\"}");
     return;
@@ -2634,6 +2640,9 @@ static void httpS3xyResetAllBluetooth() {
 }
 
 static void httpS3xyScan() {
+#if !P4_ENABLE_S3XY_BLE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!httpS3xyRequireBluetooth()) return;
   if (!s3xyBleInitialized && s3xyRegisteredCount() == 0) {
     // Mapper task initializes BLE when it consumes the command.
@@ -2643,6 +2652,9 @@ static void httpS3xyScan() {
 }
 
 static void httpS3xyPair() {
+#if !P4_ENABLE_S3XY_BLE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!httpS3xyRequireBluetooth()) return;
   if (!server.hasArg("address") || !server.arg("address").length()) {
     server.send(400, "application/json", "{\"ok\":false,\"error\":\"address required\"}");
@@ -3840,6 +3852,9 @@ static void httpIsaSuppressionControlConfig() {
 }
 
 static void httpIsaSuppressionControlUpdate() {
+#if !P4_ENABLE_ISA_SUPPRESSION
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   bool enabled;
   if (server.args() != 1 || !httpBoolArg("enabled", enabled)) {
     server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid enabled\"}");
@@ -3907,6 +3922,9 @@ static String continuousApControlJson(){
 }
 static void httpContinuousApControlConfig(){server.send(200,"application/json",continuousApControlJson());}
 static void httpContinuousApControlUpdate(){
+#if !P4_ENABLE_CONTINUOUS_AP
+  server.send(403,"application/json","{\"ok\":false,\"error\":\"disabled-by-fork\"}");return;
+#endif
   bool enabled;unsigned enabledArgs=0,methodArgs=0;
   for(int n=0;n<server.args();++n){
     const String name=server.argName(n);
@@ -4842,6 +4860,9 @@ static void httpNagReset() {
 
 static void httpSummonStats()  { server.send(200, "application/json", summonStatsToJson()); }
 static void httpSummonTlsscEnable() {
+#if !P4_ENABLE_TLSSC
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
     if (!setTlsscEnabled(true, true)) {
       server.send(500, "application/json", "{\"ok\":false,\"error\":\"Settings could not be saved\"}"); return;
     }
@@ -4854,6 +4875,9 @@ static void httpSummonTlsscDisable() {
     server.send(200, "application/json", summonStatsToJson());
 }
 static void httpSummonTlsscHighwayGate() {
+#if !P4_ENABLE_TLSSC
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   SummonCfgSnapshot next = summonCfgRuntimeSnapshot();
     if (!server.hasArg("enabled")) {
       server.send(400, "text/plain", "missing enabled");
@@ -4874,6 +4898,9 @@ static void httpSummonTlsscHighwayGate() {
 }
 
 static void httpSummonTlsscNoaBlock() {
+#if !P4_ENABLE_TLSSC
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   SummonCfgSnapshot next = summonCfgRuntimeSnapshot();
     bool enabled;
     if (!httpBoolArg("enabled", enabled)) {
@@ -4954,9 +4981,20 @@ static void httpServiceSettingsStats(){
   eapNrStatsAppend(json);  // EAP anti-restart diagnostics (cached 0x331 replay)
   jw.finish();server.send(200,"application/json",json);
 }
-static void httpServiceSettingsEnter(){if(serviceSettingsEnter()!=ESP_OK){server.send(409,"application/json","{\"error\":\"tx-unavailable\"}");return;}httpServiceSettingsStats();}
-static void httpServiceSettingsRestore(){if(activeProfileIsYl()){server.send(409,"application/json",R"({"error":"CAN 2 仅监听"})");return;}bool enabled;if(!httpBoolArg("enabled",enabled)){server.send(400,"application/json","{\"error\":\"invalid-enabled\"}");return;}if(!serviceSettingsSetRestore(enabled)){server.send(503,"application/json","{\"error\":\"save-failed-or-busy\"}");return;}if(enabled&&eapNrEnabled){if(eapNrFrameValid&&!eapNrPersisted)eapNrPersistFrame();eapNrArmedMs=0;eapNrBurst=0;eapNrAttemptMs=0;eapNrLastReplayMs=0;}httpServiceSettingsStats();}
+static void httpServiceSettingsEnter(){
+#if !P4_ENABLE_SERVICE_MODE
+  server.send(403,"application/json","{\"ok\":false,\"error\":\"disabled-by-fork\"}");return;
+#endif
+  if(serviceSettingsEnter()!=ESP_OK){server.send(409,"application/json","{\"error\":\"tx-unavailable\"}");return;}httpServiceSettingsStats();}
+static void httpServiceSettingsRestore(){
+#if !P4_ENABLE_SERVICE_MODE
+  server.send(403,"application/json","{\"ok\":false,\"error\":\"disabled-by-fork\"}");return;
+#endif
+  if(activeProfileIsYl()){server.send(409,"application/json",R"({"error":"CAN 2 仅监听"})");return;}bool enabled;if(!httpBoolArg("enabled",enabled)){server.send(400,"application/json","{\"error\":\"invalid-enabled\"}");return;}if(!serviceSettingsSetRestore(enabled)){server.send(503,"application/json","{\"error\":\"save-failed-or-busy\"}");return;}if(enabled&&eapNrEnabled){if(eapNrFrameValid&&!eapNrPersisted)eapNrPersistFrame();eapNrArmedMs=0;eapNrBurst=0;eapNrAttemptMs=0;eapNrLastReplayMs=0;}httpServiceSettingsStats();}
 static void httpServiceSettingsMode(){
+#if !P4_ENABLE_SERVICE_MODE
+  server.send(403,"application/json","{\"ok\":false,\"error\":\"disabled-by-fork\"}");return;
+#endif
   if(activeProfileIsYl()){server.send(409,"application/json",R"({"error":"CAN 2 仅监听"})");return;}
   if(!server.hasArg("mode")){server.send(400,"application/json","{\"error\":\"missing-mode\"}");return;}
   const String raw=server.arg("mode");
@@ -5013,11 +5051,22 @@ static void httpServiceSettings0x331Csv(){
   server.setContentLength(csv.length());
   server.send(200,"text/csv",csv);
 }
-static void httpServiceSettingsEapNr(){if(activeProfileIsYl()){server.send(409,"application/json",R"({"error":"CAN 2 仅监听"})");return;}bool enabled;if(!httpBoolArg("enabled",enabled)){server.send(400,"application/json","{\"error\":\"invalid-enabled\"}");return;}if(!eapNrSetEnabled(enabled)){server.send(503,"application/json","{\"error\":\"save-failed-or-busy\"}");return;}httpServiceSettingsStats();}
+static void httpServiceSettingsEapNr(){
+#if !P4_ENABLE_EAP_ANTI_RESTART
+  server.send(403,"application/json","{\"ok\":false,\"error\":\"disabled-by-fork\"}");return;
+#endif
+  if(activeProfileIsYl()){server.send(409,"application/json",R"({"error":"CAN 2 仅监听"})");return;}bool enabled;if(!httpBoolArg("enabled",enabled)){server.send(400,"application/json","{\"error\":\"invalid-enabled\"}");return;}if(!eapNrSetEnabled(enabled)){server.send(503,"application/json","{\"error\":\"save-failed-or-busy\"}");return;}httpServiceSettingsStats();}
 static void httpSummonRangeStats(){server.send(200,"application/json",sruStatsJson());}
-static void httpSummonRangeUpdate(){bool enabled;if(!httpBoolArg("enabled",enabled)){server.send(400,"application/json","{\"error\":\"invalid-enabled\"}");return;}if(activeProfileIsYl()){server.send(409,"application/json","{\"error\":\"unsupported-profile\"}");return;}if(!sruSetEnabled(enabled)){server.send(503,"application/json","{\"error\":\"save-failed-or-busy\"}");return;}httpSummonRangeStats();}
+static void httpSummonRangeUpdate(){
+#if !P4_ENABLE_SUMMON_RANGE
+  server.send(403,"application/json","{\"ok\":false,\"error\":\"disabled-by-fork\"}");return;
+#endif
+  bool enabled;if(!httpBoolArg("enabled",enabled)){server.send(400,"application/json","{\"error\":\"invalid-enabled\"}");return;}if(activeProfileIsYl()){server.send(409,"application/json","{\"error\":\"unsupported-profile\"}");return;}if(!sruSetEnabled(enabled)){server.send(503,"application/json","{\"error\":\"save-failed-or-busy\"}");return;}httpSummonRangeStats();}
 static void httpUltraDriveStats(){ultraWifiTouch();server.send(200,"application/json",ultraDriveStatsJson());}
 static void httpUltraDriveUpdate(){
+#if !P4_ENABLE_DRIVE_MODES
+  server.send(403,"application/json","{\"ok\":false,\"error\":\"disabled-by-fork\"}");return;
+#endif
   ultraWifiTouch();
   if(server.hasArg("kdEnabled")||server.hasArg("kdPreset")||server.hasArg("kdUseBoost")){
     bool on=uKdEnabled, bst=uKdUseBoost;
@@ -5068,6 +5117,9 @@ static void httpUltraWifiSleepUpdate(){
 }
 static void httpUltraRearBeltStats(){ultraWifiTouch();server.send(200,"application/json",ultraRearBeltStatsJson());}
 static void httpUltraRearBeltUpdate(){
+#if !P4_ENABLE_REAR_BELT
+  server.send(403,"application/json","{\"ok\":false,\"error\":\"disabled-by-fork\"}");return;
+#endif
   ultraWifiTouch();
   bool on=uRbEnabled;
   uint8_t mask=uRbSeatMask;
@@ -5078,6 +5130,9 @@ static void httpUltraRearBeltUpdate(){
 }
 static void httpUltraStrobeStats(){ultraWifiTouch();server.send(200,"application/json",ultraStrobeStatsJson());}
 static void httpUltraStrobeUpdate(){
+#if !P4_ENABLE_STROBE
+  server.send(403,"application/json","{\"ok\":false,\"error\":\"disabled-by-fork\"}");return;
+#endif
   ultraWifiTouch();
   if(server.hasArg("run")){
     bool r=false;
@@ -5103,6 +5158,9 @@ static void httpUltraDragControl(){ultraWifiTouch();ultraDragControl(server.arg(
 static void httpUltraWinkWiperStats(){ultraWifiTouch();server.send(200,"application/json",ultraWinkWiperStatsJson());}
 static void httpUltraAwayParkStats(){ultraWifiTouch();server.send(200,"application/json",ultraAwayParkStatsJson());}
 static void httpUltraAwayParkControl(){
+#if !P4_ENABLE_AWAY_PARK
+  server.send(403,"application/json","{\"ok\":false,\"error\":\"disabled-by-fork\"}");return;
+#endif
   ultraWifiTouch();
   const String act=server.hasArg("action")?server.arg("action"):String();
   if(server.hasArg("enabled")){
@@ -5135,8 +5193,15 @@ static void httpUltraAwayParkControl(){
 static void httpUltraBoardStats(){ultraWifiTouch();server.send(200,"application/json",ultraBoardStatsJson());}
 static void httpUltraBoardClear(){ultraWifiTouch();if(!ultraBoardClearLog()){server.send(503,"application/json",R"({"error":"clear-failed"})");return;}server.send(200,"application/json",ultraBoardStatsJson());}
 static void httpUltraAmbientStats(){ultraWifiTouch();server.send(200,"application/json",ultraAmbientStatsJson());}
-static void httpUltraAmbientScan(){ultraWifiTouch();uAmbScanRequested=true;server.send(200,"application/json",ultraAmbientStatsJson());}
+static void httpUltraAmbientScan(){
+#if !P4_ENABLE_AMBIENT_BLE
+  server.send(403,"application/json","{\"ok\":false,\"error\":\"disabled-by-fork\"}");return;
+#endif
+  ultraWifiTouch();uAmbScanRequested=true;server.send(200,"application/json",ultraAmbientStatsJson());}
 static void httpUltraAmbientUpdate(){
+#if !P4_ENABLE_AMBIENT_BLE
+  server.send(403,"application/json","{\"ok\":false,\"error\":\"disabled-by-fork\"}");return;
+#endif
   ultraWifiTouch();
   bool hasEn=false, vEn=false, hasPwr=false, vPwr=false, hasRel=false, vRel=false;
   bool hasProto=false; uint8_t vProto=0;
@@ -5293,6 +5358,9 @@ static void httpUltraAmbientUpdate(){
   server.send(200,"application/json",ultraAmbientStatsJson());
 }
 static void httpUltraWinkWiperUpdate(){
+#if !P4_ENABLE_WINK_WIPER
+  server.send(403,"application/json","{\"ok\":false,\"error\":\"disabled-by-fork\"}");return;
+#endif
   ultraWifiTouch();
   const String act=server.arg("action");
   if(act=="wink"){ ultraWinkStart(); }
@@ -5332,6 +5400,9 @@ static void httpFsdSettingsStats() {
   jw.finish();server.send(200,"application/json",json);
 }
 static void httpFsdSettingsUpdate() {
+#if !P4_ENABLE_FSD_VISUAL
+  server.send(403,"application/json","{\"ok\":false,\"error\":\"disabled-by-fork\"}");return;
+#endif
   if(activeProfileIsYl()){server.send(409,"application/json",R"({"error":"CAN 2 仅监听"})");return;}
   bool enabled;
   portENTER_CRITICAL(&fsdSettingsMux);bool suspendAp=fsdSettingsSuspendAp;portEXIT_CRITICAL(&fsdSettingsMux);
@@ -5417,6 +5488,9 @@ static void httpDriverWindowLabStats() {
 }
 
 static void httpDriverWindowLabOpen() {
+#if !P4_ENABLE_DRIVER_WINDOW
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!httpRequireLab()) return;
   const DriverWindowArmResultPure result = driverWindowLabRequestOpen();
   server.send(result == DRIVER_WINDOW_ARM_OK ? 202 : 409,
@@ -5624,6 +5698,9 @@ static void httpPreheatStats() {
 }
 
 static void httpPreheatSet() {
+#if !P4_ENABLE_PREHEAT_TX
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   const bool hasEnabled = server.hasArg("enabled");
   const bool hasTarget = server.hasArg("targetC");
   if (!hasEnabled && !hasTarget) {
@@ -5722,6 +5799,9 @@ static void httpSummonHeartbeatOverrideStats() {
 }
 
 static void httpSummonHeartbeatOverrideUpdate() {
+#if !P4_ENABLE_SUMMON_HEARTBEAT
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!server.hasArg("enabled") || !server.hasArg("value")) {
     server.send(400, "application/json",
         "{\"ok\":false,\"error\":\"enabled and value required\"}");
@@ -5924,6 +6004,9 @@ static void httpR79ApControlStats() {
 }
 
 static void httpR79ApControlUpdate() {
+#if !P4_ENABLE_R79_MODE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!server.hasArg("enabled") || !server.hasArg("mode") ||
       !server.hasArg("delaySeconds") || !server.hasArg("allowManualDriving")) {
     server.send(400, "application/json", "{\"error\":\"missing-ap-control-setting\"}");
@@ -5951,6 +6034,9 @@ static void httpR79ApControlUpdate() {
 
 static void httpR79Stats() { server.send(200, "application/json", r79StatsToJson()); }
 static void httpR79Update() {
+#if !P4_ENABLE_R79_MODE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (server.hasArg("mode") || server.hasArg("mode2Reinject") ||
       server.hasArg("mode2DelayMs")) {
     server.send(400, "application/json", "{\"ok\":false,\"error\":\"r79-mode-fixed-to-1\"}");
@@ -6091,6 +6177,9 @@ static void httpUlcStats() {
 }
 
 static void httpUlcUpdate() {
+#if !P4_ENABLE_ULC
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   FeatureConfigMigrationPure before = featureConfigRuntimeSnapshot();
   FeatureConfigMigrationPure next = before;
   bool any = false;
@@ -6166,6 +6255,9 @@ static void httpVisionControlStats() {
 }
 
 static void httpVisionControlUpdate() {
+#if !P4_ENABLE_VISION_CONTROL
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!visionControlSupported()) {
     server.send(409, "application/json", "{\"error\":\"unsupported-profile\"}"); return;
   }
@@ -6200,6 +6292,9 @@ static void httpVisionControlUpdate() {
 
 
 static void httpAutoLaneChangeLabUpdate() {
+#if !P4_ENABLE_AUTO_LC_293
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   const bool hasEnabled = server.hasArg("enabled");
   const bool hasBus = server.hasArg("bus");
   if (!hasEnabled && !hasBus) {
@@ -6315,6 +6410,9 @@ static void httpCountryOverrideStats() {
 }
 
 static void httpCountryOverrideUpdate() {
+#if !P4_ENABLE_COUNTRY_OVERRIDE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!vehicleProfileTopologyValid(activeVehicleProfile, activeVehicleTopology)) {
     server.send(409, "application/json", "{\"ok\":false,\"error\":\"Invalid vehicle topology\"}"); return;
   }
@@ -6349,6 +6447,9 @@ static void httpBlinkAStats() {
 }
 
 static void httpBlinkAEnable() {
+#if !P4_ENABLE_AUTO_BLINKER
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!activeProfileAdvancedEapSupported()) {
     server.send(409, "application/json", "{\"ok\":false,\"error\":\"Advanced EAP unavailable for current topology\"}");
     return;
@@ -6367,6 +6468,9 @@ static void httpBlinkADisable() {
 }
 
 static void httpBlinkADelay() {
+#if !P4_ENABLE_AUTO_BLINKER
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   SummonCfgSnapshot next = summonCfgRuntimeSnapshot();
   if (!activeProfileAdvancedEapSupported()) {
     server.send(409, "application/json", "{\"ok\":false,\"error\":\"Advanced EAP unavailable for current topology\"}");
@@ -6383,6 +6487,9 @@ static void httpBlinkADelay() {
 }
 
 static void httpBlinkATiming() {
+#if !P4_ENABLE_AUTO_BLINKER
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!activeProfileAdvancedEapSupported()) {
     server.send(409, "application/json", "{\"ok\":false,\"error\":\"Advanced EAP unavailable for current topology\"}");
     return;
@@ -6435,6 +6542,9 @@ static void httpBlinkATiming() {
 }
 
 static void httpBlinkATxMode() {
+#if !P4_ENABLE_AUTO_BLINKER
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!server.hasArg("mode")) {
     server.send(400, "application/json", "{\"ok\":false,\"error\":\"missing mode\"}");
     return;
