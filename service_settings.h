@@ -146,10 +146,8 @@ static void chinaRestoreEcho(uint8_t bus,uint32_t id,uint8_t dlc,const uint8_t *
         const esp_err_t err2=ESP_ERR_INVALID_STATE;
 #endif
         flags=0x01u|(err1==ESP_OK?0x02u:0u)|(err2==ESP_OK?0x04u:0u);
-        if(err1==ESP_OK){addOk++;__atomic_add_fetch(&p4CanTxAccepted[P4_CHASSIS],1U,__ATOMIC_RELAXED);}
-        else{addFail++;__atomic_add_fetch(&p4CanTxRejected[P4_CHASSIS],1U,__ATOMIC_RELAXED);}
-        if(err2==ESP_OK){addOk++;__atomic_add_fetch(&p4CanTxAccepted[P4_CHASSIS],1U,__ATOMIC_RELAXED);}
-        else{addFail++;__atomic_add_fetch(&p4CanTxRejected[P4_CHASSIS],1U,__ATOMIC_RELAXED);}
+        if(err1==ESP_OK)addOk++;else addFail++;
+        if(err2==ESP_OK)addOk++;else addFail++;
       }
       xSemaphoreGive(canTxBarrierMutex);
     }else{

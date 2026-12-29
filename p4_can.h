@@ -240,14 +240,17 @@ static inline bool p4ForkTxAllowed(uint8_t bus, uint32_t id, uint8_t dlc, const 
 #if P4_FORK_STRICT_TX_ALLOWLIST
   if (extd || rtr) return false;
   if (bus == p4CanBusA()) {
-    if (id == 0x370u) return true; // Nag Killer torque
-    if (id == 0x399u) return true; // Nag TSL9 hands-on relief
-    if (id == 0x3C2u) return true; // Nag TSL9 scroll wheel input
+    if (id == 0x370u && dlc == 8u) return true; // Nag Killer torque
+    if (id == 0x399u && dlc == 8u) return true; // Nag TSL9 hands-on relief
+    if (id == 0x3C2u && dlc == 8u && activeProfileTsl9InputOnBodyCanA()) return true; // TSL9 scroll (Body on CAN A)
     return false;
   }
   if (bus == p4CanBusB()) {
     // DMS disable ONLY (0x3FD MUX1 bit43)
-    return id == 0x3FDu && dlc == 8u && data && (data[0] & 7u) == 1u;
+    if (id == 0x3FDu && dlc == 8u && data && (data[0] & 7u) == 1u) return true;
+    // TSL9 scroll wheel input on YL (Body/VH is CAN B)
+    if (id == 0x3C2u && dlc == 8u && !activeProfileTsl9InputOnBodyCanA()) return true;
+    return false;
   }
   return false;
 #else

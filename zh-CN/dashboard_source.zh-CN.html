@@ -751,7 +751,8 @@ body.p4-2027 #bottomNav .navbtn.active{color:var(--aBrand);font-weight:650}
 #bottomNav .navbtn.active svg{stroke-width:2.1}
 .aTitle{font-size:15px;margin:21px 3px 10px}
 body.p4-2027 .aSearch{display:flex;align-items:center;gap:10px;height:48px;padding:0 15px;border-radius:15px;background:var(--aPanel);color:var(--aSub);font-size:14px;width:100%}
-.aTabs,.aLinks{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:14px 0}
+.aTabs{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin:14px 0}
+.aLinks{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0}
 body.p4-2027 .aTabs button{min-height:44px;font-size:14px;color:var(--aSub);font-weight:550;border-radius:13px}
 body.p4-2027 .aTabs button[aria-pressed=true]{background:var(--aBrand);color:var(--aPanel);font-weight:600}
 .aLinks{grid-template-columns:repeat(2,1fr);gap:9px;margin:0}
@@ -1675,8 +1676,8 @@ SOFTWARE.
 <div class="panelHero">电池预热</div><div class="panelSub">电池预热和热状态。</div>
 <div class="sectionhead"><div class="sectiontitle">预热</div><div class="sectionnote">电池组</div></div>
 <section class="card">
-<div class="listrow"><div><div class="listkey">电池热状态</div><div class="listdesc" id="preheatDesc">充电前预热</div></div><div class="preheatRight"><span class="preheatState" id="preheatStatus" role="status">正在载入…</span><label class="toggle"><input id="preheatToggle" type="checkbox" disabled/><span class="track"></span></label></div></div>
-<div class="listrow" id="preheatTargetRow"><div><div class="listkey">自动关闭温度</div><div class="listdesc" id="preheatTargetDesc">达到平均温度后停止</div></div><select aria-label="Preheat auto-off target temperature" class="selectArrow labSelect" id="preheatTargetC"><option value="20.0">20.0 °C</option><option value="25.0">25.0 °C</option><option value="30.0">30.0 °C</option><option value="35.0">35.0 °C</option><option value="40.0" selected>40.0 °C</option><option value="45.0">45.0 °C</option><option value="50.0">50.0 °C</option></select></div>
+<div class="listrow"><div><div class="listkey">电池热状态</div><div class="listdesc" id="preheatDesc">仅只读遥测（精简版已禁发 0x082/0x347 预热指令）</div></div><div class="preheatRight"><span class="preheatState" id="preheatStatus" role="status">正在载入…</span><label class="toggle" hidden><input id="preheatToggle" type="checkbox" disabled/><span class="track"></span></label></div></div>
+<div class="listrow" id="preheatTargetRow" hidden><div><div class="listkey">自动关闭温度</div><div class="listdesc" id="preheatTargetDesc">达到平均温度后停止</div></div><select aria-label="Preheat auto-off target temperature" class="selectArrow labSelect" id="preheatTargetC" disabled><option value="20.0">20.0 °C</option><option value="25.0">25.0 °C</option><option value="30.0">30.0 °C</option><option value="35.0">35.0 °C</option><option value="40.0" selected>40.0 °C</option><option value="45.0">45.0 °C</option><option value="50.0">50.0 °C</option></select></div>
 <div class="actionSummary" id="preheatSummary">
 <div class="actionSummaryRow"><span>电池包温度</span><span id="preheatTempValue">—</span></div>
 <div class="actionSummaryRow"><span>加热功率</span><span id="preheatPowerValue">—</span></div>
@@ -3822,7 +3823,7 @@ function displayHeat(){
   $('homeHeatNote').hidden=!heatWarning;
   $('homeHeatNote').textContent=heatWarning;
   if(heatPanelVisible()){
-    $('preheatToggle').disabled=!ready;
+    $('preheatToggle').disabled=true;
     $('preheatTargetC').disabled=!ready||!hasTarget;
     if(s)$('preheatToggle').checked=enabled;
     $('preheatStatus').textContent=heatWarning||(preheatSaving?'提交中':status);
@@ -4071,10 +4072,10 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
 
   function applyFeatures(f){
     featureStatus=f;s3xyEnabled=!!f.s3xy;if(r79ApSaved)renderR79ApControl(r79ApSaved);if(visionControlSaved)renderVisionControlLab(visionControlSaved);
-q('s3xyFeatureToggle').checked=s3xyEnabled;q('s3xyFeatureDesc').textContent="使用 S3XY 按键执行已分配的车辆操作。";q('devicesNavBtn')?.classList.toggle('hiddenByProfile',!s3xyEnabled);
+if(q('s3xyFeatureToggle'))q('s3xyFeatureToggle').checked=s3xyEnabled;if(q('s3xyFeatureDesc'))q('s3xyFeatureDesc').textContent="已禁用";q('devicesNavBtn')?.classList.toggle('hiddenByProfile',!s3xyEnabled);
     if(!s3xyEnabled&&currentPage==='devices')showPage('settings');
     q('batteryPreheatSettingsRow')?.classList.toggle('hiddenByProfile',!f.preheatSupported);
-    q('doorCancelToggle').checked=!!f.doorCancel;q('doorCancelDesc').textContent="按下前车门开启按键可取消变道。";
+    if(q('doorCancelToggle'))q('doorCancelToggle').checked=!!f.doorCancel;if(q('doorCancelDesc'))q('doorCancelDesc').textContent="已禁用";
     const pedalSupported=!!f.pedalMapSupported;q('pedalMapSettingsRow')?.classList.toggle('hiddenByProfile',!pedalSupported);if(q('pedalMapSelect'))q('pedalMapSelect').disabled=!pedalSupported;if(q('pedalMapPerformance'))q('pedalMapPerformance').disabled=!pedalSupported;const apDriveSupported=!!f.apDriveProfileSupported,apRegen=Number(f.apDriveProfileRegenRaw??10),apRegenLabel=apDriveRegenName(apRegen);const apDriveRow=q('apDriveProfileSettingsRow');if(apDriveRow)apDriveRow.classList.toggle('hiddenByProfile',!apDriveSupported);if(q('apDriveProfileToggle')){q('apDriveProfileToggle').checked=apDriveSupported&&!!f.apDriveProfile;q('apDriveProfileToggle').disabled=!apDriveSupported}if(q('apDriveRegenSelect')){q('apDriveRegenSelect').value=String(apRegen);q('apDriveRegenSelect').disabled=!apDriveSupported}if(q('apDriveProfileDesc'))q('apDriveProfileDesc').textContent="AP 期间使用 Chill 加速和所选能量回收设置。";if(q('apDriveProfileOwnership'))q('apDriveProfileOwnership').textContent=f.apDriveProfile?'开启 · 仅 AP 期间':'OFF';if(q('apDriveProfileRegenStatus'))q('apDriveProfileRegenStatus').textContent=apRegenLabel+' · raw '+apRegen;
     if(q('s3MasterToggle'))q('s3MasterToggle').checked=s3xyEnabled;
     displayHeat();if(universalBootReady)renderPins();

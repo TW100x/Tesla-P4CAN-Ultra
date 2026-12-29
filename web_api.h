@@ -4078,6 +4078,9 @@ static bool httpDecimalTenthsInRange(const String &raw, int32_t minimum,
 }
 
 static void httpFeaturePreheat() {
+#if !P4_ENABLE_PREHEAT_TX
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   bool enabled;
   if (!httpBoolArg("enabled", enabled)) {
     server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid enabled\"}");
@@ -4097,6 +4100,9 @@ static void httpFeaturePreheat() {
 }
 
 static void httpFeatureDoorCancel() {
+#if !P4_ENABLE_AUTO_BLINKER
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   FeatureCfgSnapshot next = featureCfgRuntimeSnapshot();
   if (!activeProfileBodyControlsSupported() && !activeProfileIsYl()) {
     server.send(409, "application/json", "{\"ok\":false,\"error\":\"door cancel requires Body CAN\"}");
@@ -4117,6 +4123,9 @@ static void httpFeatureDoorCancel() {
 }
 
 static void httpFeatureApDriveProfile() {
+#if !P4_ENABLE_PEDAL_MAP
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   FeatureCfgSnapshot next = featureCfgRuntimeSnapshot();
   if (!activeProfileApDriveProfileSupported()) {
     server.send(409, "application/json", "{\"ok\":false,\"error\":\"AP Pedal / Regen Profile requires a supported 0x334 route\"}");
@@ -4165,6 +4174,9 @@ static void httpFeatureApDriveProfile() {
 }
 
 static void httpFeatureS3xy() {
+#if !P4_ENABLE_S3XY_BLE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   bool enabled;
   if (!httpBoolArg("enabled", enabled)) {
     server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid enabled\"}");
