@@ -2611,6 +2611,9 @@ static void httpS3xyBluetoothEnable() {
 }
 
 static void httpS3xyBluetoothDisable() {
+#if !P4_ENABLE_S3XY_BLE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (s3xyBluetoothMasterIsEnabled() && !s3xyBluetoothMasterPersist(false)) {
     server.send(500, "application/json", "{\"ok\":false,\"error\":\"NVS write failed\"}");
     return;
@@ -2632,6 +2635,9 @@ static void httpS3xyBluetoothDisable() {
 
 
 static void httpS3xyResetAllBluetooth() {
+#if !P4_ENABLE_S3XY_BLE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!httpS3xyRequireBluetooth()) return;
   bool ok = s3xyQueueCommand(S3XY_CMD_RESET_ALL_BLUETOOTH);
   server.send(ok ? 202 : 409, "application/json",
@@ -2674,6 +2680,9 @@ static void httpS3xyPair() {
 }
 
 static void httpS3xyDeviceConnect() {
+#if !P4_ENABLE_S3XY_BLE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!httpS3xyRequireBluetooth()) return;
   const int slot = s3xyHttpSlotArg();
   if (slot < 0 || !s3xySlotIsUsed(slot)) {
@@ -2685,6 +2694,9 @@ static void httpS3xyDeviceConnect() {
 }
 
 static void httpS3xyDeviceDisconnect() {
+#if !P4_ENABLE_S3XY_BLE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!httpS3xyRequireBluetooth()) return;
   const int slot = s3xyHttpSlotArg();
   if (slot < 0 || !s3xySlotIsUsed(slot)) {
@@ -2696,6 +2708,9 @@ static void httpS3xyDeviceDisconnect() {
 }
 
 static void httpS3xyDeviceForget() {
+#if !P4_ENABLE_S3XY_BLE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!httpS3xyRequireBluetooth()) return;
   const int slot = s3xyHttpSlotArg();
   if (slot < 0 || !s3xySlotIsUsed(slot)) {
@@ -2707,6 +2722,9 @@ static void httpS3xyDeviceForget() {
 }
 
 static void httpS3xyDeviceHandshake() {
+#if !P4_ENABLE_S3XY_BLE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!httpS3xyRequireBluetooth()) return;
   const int slot = s3xyHttpSlotArg();
   if (slot < 0 || !s3xySlotIsUsed(slot)) {
@@ -2718,6 +2736,9 @@ static void httpS3xyDeviceHandshake() {
 }
 
 static void httpS3xyDeviceRename() {
+#if !P4_ENABLE_S3XY_BLE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   const int slot = s3xyHttpSlotArg();
   if (slot < 0 || !s3xySlotIsUsed(slot) || !server.hasArg("name")) {
     server.send(400, "application/json", "{\"ok\":false,\"error\":\"device/name required\"}");
@@ -2735,6 +2756,9 @@ static void httpS3xyDeviceRename() {
 }
 
 static void httpS3xyDeviceAction() {
+#if !P4_ENABLE_S3XY_BLE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   const int slot = s3xyHttpSlotArg();
   if (slot < 0 || !s3xySlotIsUsed(slot) || !server.hasArg("gesture") || !server.hasArg("action")) {
     server.send(400, "application/json", "{\"ok\":false,\"error\":\"device/gesture/action required\"}");
@@ -2762,6 +2786,9 @@ static void httpS3xyDeviceAction() {
 }
 
 static void httpS3xyDeviceAuto() {
+#if !P4_ENABLE_S3XY_BLE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   const int slot = s3xyHttpSlotArg();
   if (slot < 0 || !s3xySlotIsUsed(slot) || !server.hasArg("enabled")) {
     server.send(400, "application/json", "{\"ok\":false,\"error\":\"device/enabled required\"}");
@@ -2773,18 +2800,27 @@ static void httpS3xyDeviceAuto() {
 }
 
 static void httpS3xyAutoEnable() {
+#if !P4_ENABLE_S3XY_BLE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!httpS3xyRequireBluetooth()) return;
   s3xyAutoSetEnabled(true, true);
   server.send(200, "application/json", "{\"ok\":true,\"autoEnabled\":true}");
 }
 
 static void httpS3xyAutoDisable() {
+#if !P4_ENABLE_S3XY_BLE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!httpS3xyRequireBluetooth()) return;
   s3xyAutoSetEnabled(false, true);
   server.send(200, "application/json", "{\"ok\":true,\"autoEnabled\":false}");
 }
 
 static void httpS3xyClear() {
+#if !P4_ENABLE_S3XY_BLE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
 #if S3XY_DIAGNOSTICS_ENABLED
   s3xyClearLog();
   server.send(200, "application/json", "{\"ok\":true}");
@@ -4881,6 +4917,9 @@ static void httpSummonTlsscEnable() {
     server.send(200, "application/json", summonStatsToJson());
 }
 static void httpSummonTlsscDisable() {
+#if !P4_ENABLE_TLSSC
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
     if (!setTlsscEnabled(false, true)) {
       server.send(500, "application/json", "{\"ok\":false,\"error\":\"Settings could not be saved\"}"); return;
     }
@@ -5104,7 +5143,7 @@ static void httpUltraBatteryStats(){ultraWifiTouch();server.send(200,"applicatio
 static void httpUltraBatteryConfig(){
   ultraWifiTouch();
   const int v=server.arg("packX10").toInt();
-  if(!ultraBatterySaveOrigKwh((uint16_t)v)){server.send(400,"application/json","{\"error\":\"invalid-pack\"}");return;}
+  if(v<450||v>1200||!ultraBatterySaveOrigKwh((uint16_t)v)){server.send(400,"application/json","{\"error\":\"invalid-pack\"}");return;}
   server.send(200,"application/json",ultraBatteryStatsJson());
 }
 static void httpUltraWifiSleepStats(){ultraWifiTouch();server.send(200,"application/json",ultraWifiSleepStatsJson());}
@@ -5120,10 +5159,10 @@ static void httpUltraWifiSleepUpdate(){
   uint8_t mins=uWifiSleepMin;
   bool lowPwr=uWifiLowPower;
   bool drOff=uWifiDrAutoOff;
-  if(server.hasArg("enabled")) httpBoolArg("enabled",on);
+  if(server.hasArg("enabled")&&!httpBoolArg("enabled",on)){server.send(400,"application/json","{\"error\":\"invalid-enabled\"}");return;}
   if(server.hasArg("minutes")) mins=(uint8_t)constrain(server.arg("minutes").toInt(),1,120);
-  if(server.hasArg("lowPower")) httpBoolArg("lowPower",lowPwr);
-  if(server.hasArg("drAutoOff")) httpBoolArg("drAutoOff",drOff);
+  if(server.hasArg("lowPower")&&!httpBoolArg("lowPower",lowPwr)){server.send(400,"application/json","{\"error\":\"invalid-lowPower\"}");return;}
+  if(server.hasArg("drAutoOff")&&!httpBoolArg("drAutoOff",drOff)){server.send(400,"application/json","{\"error\":\"invalid-drAutoOff\"}");return;}
   if(!ultraWifiSleepSave(on,mins,lowPwr,drOff)){server.send(503,"application/json","{\"error\":\"save-failed\"}");return;}
   server.send(200,"application/json",ultraWifiSleepStatsJson());
 }
@@ -6473,6 +6512,9 @@ static void httpBlinkAEnable() {
 }
 
 static void httpBlinkADisable() {
+#if !P4_ENABLE_AUTO_BLINKER
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}"); return;
+#endif
   if (!setAutoBlinkerEnabled(false, true)) {
     server.send(500, "application/json", "{\"ok\":false,\"error\":\"Settings could not be saved\"}"); return;
   }

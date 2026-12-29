@@ -97,6 +97,9 @@ static esp_err_t fsdSettingsTransmit(const twai_message_t &stock, const twai_mes
   return tlssc && !tlsscAllowed ? ESP_ERR_INVALID_STATE : err;
 }
 static void fsdSettingsExtra(const CanFrame &stock, uint32_t epoch, uint32_t ms) {
+#if !P4_ENABLE_FSD_VISUAL
+  (void)stock; (void)epoch; (void)ms; return;
+#endif
   if(stock.bus!=P4_CHASSIS || stock.can_id!=0x3FDu || stock.can_dlc!=8u || !canTxBarrierMutex || xSemaphoreTake(canTxBarrierMutex,0)!=pdTRUE) return;
   CanFrame out=stock;
   if(!canTxAdministrativeHold && !canUsbPassive() && p4CanAllRunning() && epoch!=0u && epoch==canTxBarrierState.epoch && (uint32_t)((uint32_t)millis()-ms)<=100u && (stock.bus!=p4CanBusB()||twaiNonSummonAdmissionOpen()) && fsdSettingsPatch(stock.bus,out.data)) fsdSettingsRecord(p4CanSendFrame(&out));

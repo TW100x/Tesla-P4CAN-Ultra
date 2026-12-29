@@ -1,4 +1,5 @@
 #pragma once
+#include "fork_config.h"
 #include "driver/twai.h"
 #include "p4_twai_priority.h"
 #include "soc/soc_caps.h"
@@ -75,6 +76,13 @@ static inline uint32_t p4CanReadinessMask() {
 }
 static inline bool p4CanAllRunning() {
   return p4CanOnline[0] && p4CanOnline[1] && p4CanOnline[2] && p4CanExtraFresh;
+}
+static inline bool p4CanRequiredRunning() {
+  // On YL, BD CAN (P4_CHASSIS / CAN 2) is isolated and optional; DMS (VEHICLE / CAN 1)
+  // and Nag/TSL9 (PARTY / CAN 3) must remain active even if BD CAN is unplugged or silent.
+  return activeProfileIsYl()
+      ? (p4CanOnline[p4CanBusA()] && p4CanOnline[p4CanBusB()])
+      : p4CanAllRunning();
 }
 
 // A copied frame retains its physical origin. New A-route frames resolve the
@@ -240,18 +248,23 @@ static inline bool p4ForkTxAllowed(uint8_t bus, uint32_t id, uint8_t dlc, const 
 #if P4_FORK_STRICT_TX_ALLOWLIST
   if (extd || rtr) return false;
   if (bus == p4CanBusA()) {
-    if (id == 0x370u && dlc == 8u) return true; // Nag Killer torque
+    if (id == 0x370u && dlc == 8u) return true; // Nag Killer torque (YL PARTY / Std BODY)
     if (id == 0x399u && dlc == 8u) return true; // Nag TSL9 hands-on relief
-    if (id == 0x3C2u && dlc == 8u && activeProfileTsl9InputOnBodyCanA()) return true; // TSL9 scroll (Body on CAN A)
+    if (id == 0x3C2u && dlc == 8u && data && (data[0] & 0x03u) == 1u &&
+        !activeProfileIsYl()) return true; // TSL9 MUX1 scroll (Body on CAN A for Standard 3/Y)
     return false;
   }
   if (bus == p4CanBusB()) {
-    // DMS disable ONLY (0x3FD MUX1 bit43)
-    if (id == 0x3FDu && dlc == 8u && data && (data[0] & 7u) == 1u) return true;
-    // TSL9 scroll wheel input on YL (Body/VH is CAN B)
-    if (id == 0x3C2u && dlc == 8u && !activeProfileTsl9InputOnBodyCanA()) return true;
+    // DMS disable ONLY (0x3FD MUX1 with bit43 cleared)
+    if (id == 0x3FDu && dlc == 8u && data && (data[0] & 7u) == 1u && (data[5] & 0x08u) == 0u) return true;
+    // TSL9 MUX1 scroll wheel input on YL (Body/VH is CAN B)
+    if (id == 0x3C2u && dlc == 8u && data && (data[0] & 0x03u) == 1u &&
+        activeProfileIsYl()) return true; // TSL9 MUX1 scroll wheel input on YL (Body/VH is CAN B)
+    // Standard 3/Y TSL9 0x399 on Chassis (CAN B)
+    if (id == 0x399u && dlc == 8u && !activeProfileIsYl()) return true;
     return false;
   }
+  if (!activeProfileIsYl() && bus == P4_PARTY && id == 0x370u && dlc == 8u) return true;
   return false;
 #else
   (void)bus; (void)id; (void)dlc; (void)data; (void)extd; (void)rtr;
@@ -260,6 +273,7 @@ static inline bool p4ForkTxAllowed(uint8_t bus, uint32_t id, uint8_t dlc, const 
 }
 
 static esp_err_t p4CanSendBusDirect(uint8_t bus, const twai_message_t *f, TickType_t wait = 0, uint8_t source = 0u) {
+  (void)source;
   if (!f || bus >= P4_CAN_COUNT || !p4CanHandles[bus] || !p4CanOnline[bus]) return ESP_ERR_INVALID_STATE;
   if (f->data_length_code > 8 || f->identifier > (f->extd ? 0x1fffffffUL : 0x7ffUL)) return ESP_ERR_INVALID_ARG;
   if (!p4ForkTxAllowed(bus, f->identifier, f->data_length_code, f->data, f->extd != 0, f->rtr != 0)) {
@@ -279,21 +293,23 @@ static esp_err_t p4CanSendFrame(const CanFrame *in, uint8_t source = 0u) {
   (void)source;
   if (!in || in->can_dlc > 8 || (in->can_id & 0x20000000UL)) return ESP_ERR_INVALID_ARG;
   const uint8_t bus = in->bus == 0xff ? p4CanBusA() : in->bus;
-  if (bus >= P4_CAN_COUNT || !p4CanHandles[bus] || !p4CanAllRunning()) {
-    if (in->can_id == 0x3FDu && in->can_dlc == 8u) {
+  if (bus >= P4_CAN_COUNT || !p4CanHandles[bus] || !p4CanRequiredRunning()) {
+    if (bus < P4_CAN_COUNT && in->can_id == 0x3FDu && in->can_dlc == 8u) {
       twai_message_t rejected = {};
       rejected.identifier = in->can_id;
       rejected.data_length_code = in->can_dlc;
       memcpy(rejected.data, in->data, 8);
       P4_R79_TIMING_GATE_REASON(bus, &rejected, 0, ESP_ERR_INVALID_STATE, p4_r79_timing::ALL_CONTROLLERS_NOT_READY);
     }
-    twai_message_t rejectedDiag = {};
-    rejectedDiag.identifier = in->can_id & 0x1fffffffUL;
-    rejectedDiag.extd = (in->can_id & 0x80000000UL) != 0;
-    rejectedDiag.rtr = (in->can_id & 0x40000000UL) != 0;
-    rejectedDiag.data_length_code = in->can_dlc;
-    memcpy(rejectedDiag.data, in->data, in->can_dlc);
-    P4_CAN_DIAG_TX(bus, &rejectedDiag, ESP_ERR_INVALID_STATE, false, source);
+    if (bus < P4_CAN_COUNT) {
+      twai_message_t rejectedDiag = {};
+      rejectedDiag.identifier = in->can_id & 0x1fffffffUL;
+      rejectedDiag.extd = (in->can_id & 0x80000000UL) != 0;
+      rejectedDiag.rtr = (in->can_id & 0x40000000UL) != 0;
+      rejectedDiag.data_length_code = in->can_dlc;
+      memcpy(rejectedDiag.data, in->data, in->can_dlc);
+      P4_CAN_DIAG_TX(bus, &rejectedDiag, ESP_ERR_INVALID_STATE, false, source);
+    }
     return ESP_ERR_INVALID_STATE;
   }
   twai_message_t f = {};
@@ -329,11 +345,9 @@ static esp_err_t p4CanSendB(const twai_message_t *f, TickType_t wait = 0, uint8_
     P4_CAN_DIAG_TX(bus, f, ESP_ERR_INVALID_STATE, false, source);
     return ESP_ERR_INVALID_STATE;
   }
-  // YL R79 depends on VEHICLE transport and PARTY state, not additional BODY.
-  // Only the explicit guarded priority route gets this exception. Ordinary
-  // features retain their existing all-controller admission requirements.
-  const bool ready = priority && activeProfileIsYl()
-      ? p4CanOnline[p4CanBusA()] && p4CanOnline[bus] && p4CanHandles[bus]
+  // YL DMS/TSL9/R79 depend on VEHICLE transport and PARTY state, not isolated BD CAN.
+  const bool ready = activeProfileIsYl()
+      ? (p4CanOnline[p4CanBusA()] && p4CanOnline[bus] && p4CanHandles[bus])
       : p4CanAllRunning();
   if (!ready) {
     P4_R79_TIMING_GATE_REASON(bus, f, wait, ESP_ERR_INVALID_STATE, p4_r79_timing::ALL_CONTROLLERS_NOT_READY);

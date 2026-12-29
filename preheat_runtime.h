@@ -432,9 +432,13 @@ static void preheatMenuLoad() {
   bool menu = false;
   bool enabled = false;
   int16_t target = PREHEAT_TARGET_DEFAULT_CX10;
-  if (prefs.begin(PREHEAT_NVS_NAMESPACE, false)) {
+  if (prefs.begin(PREHEAT_NVS_NAMESPACE, !P4_ENABLE_PREHEAT_TX)) {
     menu = prefs.getBool(PREHEAT_NVS_MENU_KEY, false);
+#if P4_ENABLE_PREHEAT_TX
     enabled = prefs.getBool(PREHEAT_NVS_ENABLED_KEY, false);
+#else
+    enabled = false;
+#endif
     // A value written by an older or newer build is clamped rather than
     // trusted, so a bad blob can never arm an auto-shutoff that fires at once.
     target = preheatClampTargetCx10(
@@ -1195,6 +1199,9 @@ static inline bool preheatTargetReachedNow(uint32_t now) {
 }
 
 static inline void preheatRuntimeTick() {
+#if !P4_ENABLE_PREHEAT_TX
+  return;
+#endif
   // A writer may be in NVS. Fail closed for this service pass, without waiting
   // behind that I/O or delaying the R79 stage which has already run.
   PreheatSettingsLock settings(0);

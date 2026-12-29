@@ -1181,8 +1181,9 @@ static bool prepareCanForMaintenance() {
 }
 
 static void restartP4CanSafely() {
-  // A failed handshake never falls through to an uncoordinated reboot.
-  while (!prepareCanForMaintenance()) vTaskDelay(pdMS_TO_TICKS(100));
+  // Bound quiesce retries so a deadlocked CAN task cannot prevent reboot forever.
+  for (int attempt = 0; attempt < 50 && !prepareCanForMaintenance(); ++attempt)
+    vTaskDelay(pdMS_TO_TICKS(100));
   ESP.restart();
 }
 
@@ -1355,7 +1356,15 @@ static bool canUsbRequestMode(bool passive) {
   __atomic_store_n(&canUsbTransitionHeld, true, __ATOMIC_RELEASE);
   __atomic_store_n(&canTxAdministrativeHold, true, __ATOMIC_RELEASE);
   xSemaphoreGive(canTxBarrierMutex);
-  if (passive && !canUsbSaveMode(true)) return false;
+  if (passive && !canUsbSaveMode(true)) {
+    if (canTxBarrierMutex && xSemaphoreTake(canTxBarrierMutex, pdMS_TO_TICKS(500)) == pdTRUE) {
+      __atomic_store_n(&canUsbTransitionHeld, false, __ATOMIC_RELEASE);
+      __atomic_store_n(&canTxAdministrativeHold, canTxAdministrativeRequested ||
+                                canMaintenanceActive() || canUsbTxHeld(), __ATOMIC_RELEASE);
+      xSemaphoreGive(canTxBarrierMutex);
+    }
+    return false;
+  }
   __atomic_store_n(&canUsbPassiveMode, passive, __ATOMIC_RELEASE);
   __atomic_store_n(&canUsbModeFinished, false, __ATOMIC_RELEASE);
   __atomic_store_n(&canUsbModeResult, false, __ATOMIC_RELEASE);

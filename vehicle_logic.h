@@ -75,7 +75,7 @@ static bool visionControlApplyFinal(uint8_t *data, uint8_t bus);
 static void visionControlRecordTx(bool changed, uint8_t bus, bool ok);
 static void visionControlCacheStock(uint8_t bus, const uint8_t *raw, uint32_t epoch, uint32_t receivedMs);
 static volatile uint8_t r79Mode1TxWaitMode = R79_MODE1_WAIT_DEFAULT_PURE;
-static volatile bool r79Mode1ReinjectEnabled = true;
+static volatile bool r79Mode1ReinjectEnabled = (P4_ENABLE_R79_MODE != 0);
 static volatile uint32_t r79Mode1PostMux2Generation = 1u;
 static volatile uint16_t r79Mode1DelayMs = R79_FIXED_QUIET_DELAY_MS_PURE;
 // Production DMS bit43 policy is owned by NagConfig. These counters are kept
@@ -250,6 +250,9 @@ static bool driverMonitoringControlSnapshot() {
 }
 
 static bool isaSuppressionControlSnapshot() {
+#if !P4_ENABLE_ISA_SUPPRESSION
+  return false;
+#endif
   portENTER_CRITICAL(&isaSuppressionControlMux);
   const bool enabled = isaSuppressionEnabled;
   portEXIT_CRITICAL(&isaSuppressionControlMux);
@@ -258,6 +261,11 @@ static bool isaSuppressionControlSnapshot() {
 
 static void isaSuppressionControlSnapshot(bool &enabledOut,
                                           uint32_t &generationOut) {
+#if !P4_ENABLE_ISA_SUPPRESSION
+  enabledOut = false;
+  generationOut = 0u;
+  return;
+#endif
   portENTER_CRITICAL(&isaSuppressionControlMux);
   enabledOut = isaSuppressionEnabled;
   generationOut = __atomic_load_n(
@@ -2039,6 +2047,9 @@ static bool pedalMapObserveAndPrepare(const uint8_t *srcData, uint8_t dlc, uint8
 
 // Model Y L: 0x334 is on VH / CAN B (TWAI).
 static void handlePedalMap334OnCanB(const twai_message_t &src) {
+#if !P4_ENABLE_PEDAL_MAP
+  (void)src; return;
+#endif
   if (src.extd || src.rtr || src.data_length_code != 8) return;
   uint8_t outData[8] = {};
   uint32_t txEpoch = 0;
@@ -2062,6 +2073,9 @@ static void handlePedalMap334OnCanB(const twai_message_t &src) {
 
 // Standard Model 3/Y Body+Chassis: 0x334 is on Body / CAN A (TWAI).
 static void handlePedalMap334OnCanA(const struct CanFrame &src) {
+#if !P4_ENABLE_PEDAL_MAP
+  (void)src; return;
+#endif
   if ((src.can_id & 0xC0000000UL) != 0 || src.can_dlc != 8) return;
   uint8_t outData[8] = {};
   uint32_t txEpoch = 0;
@@ -2295,6 +2309,9 @@ static BlinkerTxConsumeResultPure observe249AndTakeBlinkerRequest(
 
 
 static void handle249OnCanB(const uint8_t *data, uint8_t dlc) {
+#if !P4_ENABLE_AUTO_BLINKER
+  (void)data; (void)dlc; return;
+#endif
   const BlinkerTxConsumeResultPure request =
       observe249AndTakeBlinkerRequest(data, dlc);
   if (request.transmit) {
@@ -2386,6 +2403,9 @@ static void sendStalkFrameCanB(uint8_t turn, uint32_t txEpoch, bool directUser) 
 }
 
 static void handle249OnCanA(const uint8_t *data, uint8_t dlc) {
+#if !P4_ENABLE_AUTO_BLINKER
+  (void)data; (void)dlc; return;
+#endif
   const BlinkerTxConsumeResultPure request =
       observe249AndTakeBlinkerRequest(data, dlc);
   if (request.transmit) {
@@ -2425,6 +2445,9 @@ static void sendStalkFrameCanA(uint8_t turn, uint32_t txEpoch, bool directUser) 
 
 
 static void handle3C2OnCanA(const struct CanFrame &incoming) {
+#if !P4_ENABLE_AUTO_BLINKER
+  (void)incoming; return;
+#endif
   if (incoming.can_dlc < 8 || vcleftMuxPure(incoming.data) != VCLEFT_SWITCH_MUX1) return;
   const uint32_t now = (uint32_t)millis();
   const uint8_t left = vcleftLeftButtonPure(incoming.data);
@@ -2730,6 +2753,9 @@ static bool tsl9InputQuiesceForConfig() {
 }
 
 static void handle102LaneChangeCancel(const uint8_t *data, uint8_t dlc) {
+#if !P4_ENABLE_AUTO_BLINKER
+  (void)data; (void)dlc; return;
+#endif
   if (!activeProfileBodyControlsSupported() && !activeProfileIsYl()) return;
   const bool pressed = doorOpenButtonPressedPure(data, dlc);
   bool previous;
@@ -2752,6 +2778,9 @@ static void handle102LaneChangeCancel(const uint8_t *data, uint8_t dlc) {
 // fire at most once; an opposite request restarts the session, while NOA loss
 // or a sustained request absence ends it.
 static void evaluateAutoBlinker() {
+#if !P4_ENABLE_AUTO_BLINKER
+  return;
+#endif
   if (ulcNoConfirmEnabledSnapshot()) {
     portENTER_CRITICAL(&blinkAMux);
     autoBlinkerClearPendingLocked();
@@ -2835,6 +2864,9 @@ static void evaluateAutoBlinker() {
 // a pre-fire retry only: after one pulse has started, the firmware does not
 // repeatedly toggle the stalk because no verified lamp-state signal is used.
 static void blinkATxTick() {
+#if !P4_ENABLE_AUTO_BLINKER
+  return;
+#endif
   static uint32_t lastTxMs = 0;
   const uint32_t now = (uint32_t)millis();
 
@@ -3565,6 +3597,9 @@ static bool lab3f8AutosteerGateOpen(uint32_t now) {
 }
 
 static bool lab3f8AnyOverrideSelected() {
+#if !P4_ENABLE_ULC && !P4_ENABLE_AUTO_LC_293
+    return false;
+#endif
     uint8_t alc, blind, ulcOff; bool noConfirm, autoLc293;
     portENTER_CRITICAL(&lab3f8Mux);
     alc = lab3f8AlcMode;
@@ -4720,6 +4755,9 @@ static void visionControlObserveBody(const struct CanFrame &src, uint32_t txEpoc
 static void visionControlObserveStock(const twai_message_t &src, uint32_t txEpoch,
                                   bool stockClaimed,
                                   uint32_t receivedMs = (uint32_t)millis()) {
+#if !P4_ENABLE_VISION_CONTROL
+  (void)src; (void)txEpoch; (void)stockClaimed; (void)receivedMs; return;
+#endif
   if (src.extd || src.rtr || src.identifier != 0x3FDu || src.data_length_code != 8u || readMuxID(src.data) != 1u) return;
   if (stockClaimed || r79DmsWorkPendingSnapshot()) return;
   (void)mux1DisplayTransmit(&src, txEpoch, CAN_TX_FRESH_VH, true, receivedMs);
@@ -4985,6 +5023,9 @@ static esp_err_t tlsscTransmitGuarded(const twai_message_t *out,
 #include "ultra_can_inspector.h"  // Visual Chinese CAN frame inspector
 
 static void injectTLSSC(const twai_message_t &src) {
+#if !P4_ENABLE_TLSSC
+    (void)src; return;
+#endif
     const uint32_t now = (uint32_t)millis();
     const uint32_t txEpoch = canTxEpochSnapshot();
     bool en, ap, noa, blockNoa, injected, clearPending;
@@ -5161,6 +5202,9 @@ static bool driverMonitoringControlApply(bool enabled) {
 }
 
 static bool isaSuppressionControlApply(bool enabled) {
+#if !P4_ENABLE_ISA_SUPPRESSION
+    (void)enabled; return false;
+#endif
     if (!canTxBarrierMutex) return false;
     const bool saved = featureBoolPersist("isaSuppress", enabled);
     if (!saved) return false;
@@ -5211,12 +5255,22 @@ static void featureCfgLoad() {
     prefs.end();
     if (!featureCfgReadOk) return;
     labMenuEnabled = storedLab;
+#if P4_ENABLE_AUTO_BLINKER
     doorOpenCancelEnabled = storedDoor;
+#else
+    (void)storedDoor;
+    doorOpenCancelEnabled = false;
+#endif
     portENTER_CRITICAL(&blinkAMux);
     blinkerTxMode = blinkerTxStoredModePure(
         persistedBlinkerTx, activeProfileIsYl());
     portEXIT_CRITICAL(&blinkAMux);
+#if P4_ENABLE_PEDAL_MAP
     apDriveProfileEnabled = activeProfileApDriveProfileSupported() && persistedApDriveProfile;
+#else
+    (void)persistedApDriveProfile;
+    apDriveProfileEnabled = false;
+#endif
     apDriveProfileRegenRaw = apDriveRegenRawSelectablePure(persistedApRegen) ? persistedApRegen : AP_DRIVE_REGEN_REDUCED_RAW;
     portENTER_CRITICAL(&nagRightScrollMux);
     nagTorqueRightScrollEnabled = persistedRightScroll;
@@ -5252,6 +5306,7 @@ static void featureCfgLoad() {
         (void)driverMonitoringControlApply(migrated);
       }
     }
+#if P4_ENABLE_ISA_SUPPRESSION
     if (hasIsaSuppressionControl) {
       portENTER_CRITICAL(&isaSuppressionControlMux);
       isaSuppressionEnabled = persistedIsaSuppressionControl;
@@ -5267,6 +5322,13 @@ static void featureCfgLoad() {
       // remains safely OFF and retries on the next boot.
       (void)isaSuppressionControlApply(migrated);
     }
+#else
+    (void)hasIsaSuppressionControl;
+    (void)persistedIsaSuppressionControl;
+    portENTER_CRITICAL(&isaSuppressionControlMux);
+    isaSuppressionEnabled = false;
+    portEXIT_CRITICAL(&isaSuppressionControlMux);
+#endif
 }
 
 static bool blinkerTxModePersist(uint8_t requested) {
@@ -5335,8 +5397,20 @@ static void summonCfgLoad() {
         prefs.getUChar("cancelPauseS", BLINKA_CANCEL_PAUSE_DEFAULT_S_PURE);
     summonCfgReadOk = prefs.ok(); prefs.end();
     if (!summonCfgReadOk) return;
+#if P4_ENABLE_TLSSC
     tlsscEnabled = enabled; tlsscHighwayGateEnabled = highway;
-    tlsscBlockInNoa = noa; blinkAEnabled = blinker;
+    tlsscBlockInNoa = noa;
+#else
+    (void)enabled; (void)highway; (void)noa;
+    tlsscEnabled = false; tlsscHighwayGateEnabled = false;
+    tlsscBlockInNoa = false;
+#endif
+#if P4_ENABLE_AUTO_BLINKER
+    blinkAEnabled = blinker;
+#else
+    (void)blinker;
+    blinkAEnabled = false;
+#endif
     tlsscInjectedActive = false; tlsscClearPending = false;
     blinkADelayMs = constrain(delayMs, (uint32_t)0, (uint32_t)30000);
     blinkANoaStabilizationSeconds = autoBlinkerNoaStabilizationSecondsSanitizePure(stabilize);
@@ -5704,7 +5778,12 @@ static void r79CfgLoad() {
   r79Bit18Policy = r79Bit18PolicySanitizePure(stored);
   r79Hw3Enabled = storedHw3;
   r79Mode1TxWaitMode = r79Mode1WaitModeSanitizePure(storedMode1Wait);
+#if P4_ENABLE_R79_MODE
   r79Mode1ReinjectEnabled = storedMode1Reinject;
+#else
+  (void)storedMode1Reinject;
+  r79Mode1ReinjectEnabled = false;
+#endif
   r79Mode1DelayMs = r79FixedQuietDelaySanitizePure(storedMode1Delay);
   r79FixedQuietState = {};
   r79RetryPending = false;

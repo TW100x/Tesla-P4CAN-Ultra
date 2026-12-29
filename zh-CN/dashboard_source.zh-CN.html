@@ -752,10 +752,10 @@ body.p4-2027 #bottomNav .navbtn.active{color:var(--aBrand);font-weight:650}
 .aTitle{font-size:15px;margin:21px 3px 10px}
 body.p4-2027 .aSearch{display:flex;align-items:center;gap:10px;height:48px;padding:0 15px;border-radius:15px;background:var(--aPanel);color:var(--aSub);font-size:14px;width:100%}
 .aTabs{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin:14px 0}
-.aLinks{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0}
+.aLinks{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:0}
 body.p4-2027 .aTabs button{min-height:44px;font-size:14px;color:var(--aSub);font-weight:550;border-radius:13px}
 body.p4-2027 .aTabs button[aria-pressed=true]{background:var(--aBrand);color:var(--aPanel);font-weight:600}
-.aLinks{grid-template-columns:repeat(2,1fr);gap:9px;margin:0}
+.listrow[hidden],#preheatTargetRow[hidden],.detailRow[hidden]{display:none!important}
 body.p4-2027 :is(.aLinks button,.aWide){gap:10px;font-size:14px;padding:14px;background:var(--aPanel);border-radius:16px;width:100%;font-weight:500}
 .aLinks svg,.aWide svg{color:var(--aBrand)}
 .aWide{margin:9px 0}
@@ -1396,7 +1396,7 @@ SOFTWARE.
   </button>
  </section>
  <section class="aDeck">
-  <section id="homeHeat" class="heatCard" aria-label="电池预热">
+  <section id="homeHeat" class="heatCard" aria-label="电池热状态">
    <div class="aLine">
     <button class="heatTitle" data-go="heat"><svg class="aIcon" width="22" height="22" aria-hidden="true"><use href="#icoThermometerSun"/></svg><strong>电池热状态</strong><span id="heatState" aria-live="polite">读取中</span><svg class="aIcon" width="16" height="16" aria-hidden="true"><use href="#icoChevronRight"/></svg></button>
     <button type="button" id="heatAction" disabled hidden>仅只读</button>
@@ -1405,8 +1405,8 @@ SOFTWARE.
     <div><span>当前均温</span><strong id="heatAvg">—</strong><small>°C</small></div>
     <div class="heatTrack"><i id="heatProgress"></i></div>
     <label class="heatGoal">
-     <span>停止温度</span><strong id="heatGoal">—</strong><small>°C</small><svg class="aIcon" width="16" height="16" aria-hidden="true"><use href="#icoChevronDown"/></svg>
-     <select id="homeHeatTarget" aria-label="自动停止温度" disabled></select>
+     <span>目标参考</span><strong id="heatGoal">—</strong><small>°C</small>
+     <select id="homeHeatTarget" aria-label="自动停止温度（只读）" disabled hidden></select>
     </label>
    </div>
    <p id="homeHeatNote" role="status" hidden></p>
@@ -1426,7 +1426,7 @@ SOFTWARE.
  <section class="card aRows" data-group="car">
 <div role="button" tabindex="0" data-item="hud" data-title="HUD 仪表" data-icon="Gauge" data-alias="全屏 HUD 副屏仪表 全屏 副屏 车速 时速 挡位" class="listrow clickable" id="openUltraHudRow"><div><div class="listkey">HUD 仪表</div><div class="listdesc">横屏查看车速、挡位、功率和辅助驾驶状态</div></div><div class="rowRight"><span class="value" style="color:#0ea5e9;font-weight:700"></span><span class="chev">›</span></div></div>
 <div role="button" tabindex="0" data-item="battery" data-title="电池健康" data-icon="BatteryCharging" data-alias="电池健康体检 电池体检 电量 电压 压差 温度 SoH BMS SOC" class="listrow clickable" data-panel="panelUltraBattery"><div><div class="listkey">电池健康</div><div class="listdesc">查看电量、健康度、电芯温度与压差</div></div><span class="chev">›</span></div>
-<div role="button" tabindex="0" data-item="heat" data-title="电池预热" data-icon="ThermometerSun" data-alias="电池预热 加热 温度 充电 暖车" class="listrow clickable" data-panel="panelBatteryPreheat" id="batteryPreheatSettingsRow"><div><div class="listkey">电池热状态</div><div class="listdesc">查看热状态与电池温度（仅只读遥测，已禁发预热指令）</div></div><span class="chev">›</span></div>
+<div role="button" tabindex="0" data-item="heat" data-title="电池热状态" data-icon="ThermometerSun" data-alias="电池热状态 电池预热 加热 温度 充电 暖车" class="listrow clickable" data-panel="panelBatteryPreheat" id="batteryPreheatSettingsRow"><div><div class="listkey">电池热状态</div><div class="listdesc">查看热状态与电池温度（仅只读遥测，已禁发预热指令）</div></div><span class="chev">›</span></div>
 <div role="button" tabindex="0" data-item="timer" data-title="加速计时" data-icon="Timer" data-alias="0–100 弹射加速计时 0–100 0-100 弹射 Dragy" class="listrow clickable" data-panel="panelUltraDrag"><div><div class="listkey">加速计时</div><div class="listdesc">查看各速度区间的加速时间和历史最佳</div></div><span class="chev">›</span></div>
 </section>
  <section class="card aRows" data-group="assist" hidden>
@@ -1443,9 +1443,9 @@ SOFTWARE.
    </div>
 <section class="card quickStrip threeCols tuCols3" id="homeQuickStrip">
 <div class="quickMini" id="nagQuickTile"><div class="qt">NAG 提醒抑制</div><div class="qs" id="nagModeSub">模式 —</div><label class="toggle"><input id="nagToggle" type="checkbox"/><span class="track"></span></label></div>
-<div class="quickMini" id="blinkQuickTile"><div class="qt">自动转向灯</div><div class="qs" id="blinkSub">仅 NOA 时</div><label class="toggle"><input id="blinkToggle" type="checkbox"/><span class="track"></span></label></div>
-<div class="quickMini"><div class="qt">TLSSC</div><div class="qs">仅 AP 期间</div><label class="toggle"><input id="tlsscToggle" type="checkbox"/><span class="track"></span></label></div>
-<div class="quickMini tuUiHidden" id="alcQuickTile"><div class="qt">非高速 ALC</div><div class="qs" id="alcQuickSub">关闭 · 原厂</div><label class="toggle"><input id="alcQuickToggle" type="checkbox"/><span class="track"></span></label></div>
+<div class="quickMini tuUiHidden" id="blinkQuickTile" hidden><div class="qt">自动转向灯</div><div class="qs" id="blinkSub">仅 NOA 时</div><label class="toggle"><input id="blinkToggle" type="checkbox" disabled/><span class="track"></span></label></div>
+<div class="quickMini tuUiHidden" hidden><div class="qt">TLSSC</div><div class="qs">仅 AP 期间</div><label class="toggle"><input id="tlsscToggle" type="checkbox" disabled/><span class="track"></span></label></div>
+<div class="quickMini tuUiHidden" id="alcQuickTile" hidden><div class="qt">非高速 ALC</div><div class="qs" id="alcQuickSub">关闭 · 原厂</div><label class="toggle"><input id="alcQuickToggle" type="checkbox" disabled/><span class="track"></span></label></div>
 </section>
   </details>
  <h2 class="aTitle">设备与工具</h2>
@@ -1472,8 +1472,8 @@ SOFTWARE.
 <div role="button" tabindex="0" data-item="capture" data-title="CAN 研究记录" data-icon="ClipboardList" data-alias="抓包 报文 日志 记录" class="listrow clickable" data-panel="panelResearchCapture"><div><div class="listkey">CAN 研究记录</div><div class="listdesc">记录并下载 CAN 信号。</div></div><span class="chev">›</span></div>
 <div role="button" tabindex="0" data-item="gpio" data-title="CAN GPIO" data-icon="Cable" data-alias="引脚 通道 接线" class="listrow clickable" data-panel="panelCanGpio" id="canGpioSettingsRow"><div><div class="listkey">CAN GPIO</div><div class="listdesc">配置 TX / RX 引脚 · 重启后生效</div></div><span class="chev">›</span></div>
 </section>
- <h2 class="aTitle">发送状态</h2>
- <section class="card homeFeatureCard homeR79Card aStale">
+ <h2 class="aTitle" hidden>发送状态</h2>
+ <section class="card homeFeatureCard homeR79Card aStale" hidden>
 <div class="homeInjectionCopy"><div class="homeFeatureK">注入 · R79</div><div class="homeFeatureV warn" id="homeR79State">等待 CAN 数据</div><div class="homeFeatureReason" id="homeR79Reason">—</div><div class="homeFeatureLast">上次 TX <span id="homeR79Last">—</span> 前</div></div>
 <div class="homeInjectionStats"><div><div class="homeMetaK">TX 成功</div><div class="homeMetaV" id="homeR79TxOk">0</div></div><div><div class="homeMetaK">失败</div><div class="homeMetaV" id="homeR79TxFail">0</div></div></div>
 </section>
@@ -1496,7 +1496,7 @@ SOFTWARE.
 </section>
  <h2 class="aTitle">设备与连接</h2>
  <section class="card aRows" >
-<div role="button" tabindex="0" data-item="wireless" data-title="无线连接" data-icon="Wifi" data-alias="无线网络 蓝牙 热点 Wi-Fi wifi" class="listrow clickable" data-panel="panelWireless"><div><div class="listkey">无线连接</div><div class="listdesc" id="wirelessDesc">蓝牙、S3XY 自动重连和 Wi-Fi</div></div><span class="chev">›</span></div>
+<div role="button" tabindex="0" data-item="wireless" data-title="无线连接" data-icon="Wifi" data-alias="无线网络 热点 Wi-Fi wifi" class="listrow clickable" data-panel="panelWireless"><div><div class="listkey">无线连接</div><div class="listdesc" id="wirelessDesc">仪表盘 Wi-Fi 热点配置</div></div><span class="chev">›</span></div>
 <div role="button" tabindex="0" data-item="sleep" data-title="Wi-Fi 节能休眠" data-icon="MoonStar" data-alias="Wi-Fi 节能休眠 wifi 热点 自动休眠" class="listrow clickable" data-panel="panelUltraWifi"><div><div class="listkey">Wi-Fi 节能休眠</div><div class="listdesc">设定热点的空闲休眠时间</div></div><span class="chev">›</span></div>
 </section>
  <h2 class="aTitle">界面</h2>
@@ -1642,7 +1642,7 @@ SOFTWARE.
 <div class="nagConfigHeading"><strong>高级参数</strong><span>数值从所选预设中载入。</span></div>
 <div class="fieldgrid"><div class="field"><label>接管率 %</label><input id="nagHo" inputmode="numeric"/></div><div class="field"><label>突发时长（毫秒）</label><input id="nagBurst" inputmode="numeric"/></div><div class="field"><label>暂停时长（毫秒）</label><input id="nagPause" inputmode="numeric"/></div><div class="field"><label>目标 ID</label><input id="nagTarget"/></div><div class="field"><label>AP 状态 ID</label><input id="nagApId"/></div><div class="field"><label>转向 ID</label><input id="nagSteerId"/></div></div>
 <div class="torqueWrap"><div class="subhead">扭矩表 · B2 / B3 / Nm</div><div class="torqueRows" id="torqueRows"></div></div>
-<div class="controlgrid"><button class="btn" id="torqueAdd">添加扭矩</button><button class="btn" id="torqueDel">移除</button><button class="btn primary" id="nagApply">应用</button><button class="btn danger" id="nagReset">重置模式 A</button></div>
+<div class="controlgrid"><button class="btn" id="torqueAdd">添加扭矩</button><button class="btn" id="torqueDel">移除</button><button class="btn primary" id="nagApply">应用</button><button class="btn danger" id="nagReset">重置模式 H</button></div>
 </div></section>
 </div></section>
 
@@ -1667,14 +1667,14 @@ SOFTWARE.
 <div style="flex:1;display:grid;grid-template-columns:1fr 2fr 1fr;align-items:center;gap:10px;min-height:0">
 <div style="display:flex;flex-direction:column;align-items:flex-start;gap:14px"><div id="hudTurnL" style="font-size:40px;font-weight:900;color:#27272a;line-height:1;transition:color .12s">◀</div><div id="hudGears" style="display:flex;gap:10px;font-size:22px;font-weight:800;color:#3f3f46;letter-spacing:.05em"><span data-g="1">P</span><span data-g="2">R</span><span data-g="3">N</span><span data-g="4">D</span></div><div style="font-size:13px;color:#a1a1aa;font-variant-numeric:tabular-nums">电量 <b id="hudSoc" style="color:#fff">—%</b> · <b id="hudTemp" style="color:#38bdf8">—°C</b></div></div>
 <div style="display:flex;flex-direction:column;align-items:center;justify-content:center"><div id="hudRing" style="padding:10px 30px;border-radius:28px;border:2px solid #27272a;text-align:center;transition:border-color .25s,box-shadow .25s"><div id="hudApBadge" style="font-size:12px;font-weight:700;letter-spacing:.12em;color:#71717a;margin-bottom:2px">STANDBY</div><div id="hudSpeed" style="font-size:clamp(68px,16vw,122px);font-weight:900;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums">0</div><div style="font-size:13px;font-weight:600;color:#71717a;margin-top:6px;display:flex;align-items:center;justify-content:center;gap:8px"><span>km/h</span><span id="hudModeBadge" style="padding:2px 9px;border-radius:999px;background:rgba(113,113,122,.22);color:#a1a1aa;border:1px solid rgba(113,113,122,.35);font-size:11px;font-weight:800;letter-spacing:.03em;transition:all .2s">模式 —</span></div></div></div>
-<div style="display:flex;flex-direction:column;align-items:flex-end;gap:14px"><div id="hudTurnR" style="font-size:40px;font-weight:900;color:#27272a;line-height:1;transition:color .12s">▶</div><button id="hudWinkBtn" style="border:1px solid #0284c7;background:rgba(14,165,233,.2);color:#38bdf8;border-radius:14px;padding:10px 14px;font-size:13px;font-weight:700;cursor:pointer">😉 眨眼致谢</button><button id="hudExitBtn" style="border:1px solid #3f3f46;background:#18181b;color:#d4d4d8;border-radius:12px;padding:8px 14px;font-size:12px;font-weight:600;cursor:pointer">退出全屏 HUD</button></div>
+<div style="display:flex;flex-direction:column;align-items:flex-end;gap:14px"><div id="hudTurnR" style="font-size:40px;font-weight:900;color:#27272a;line-height:1;transition:color .12s">▶</div><button id="hudWinkBtn" hidden disabled style="display:none">😉 眨眼致谢</button><button id="hudExitBtn" style="border:1px solid #3f3f46;background:#18181b;color:#d4d4d8;border-radius:12px;padding:8px 14px;font-size:12px;font-weight:600;cursor:pointer">退出全屏 HUD</button></div>
 </div>
 <div style="display:flex;justify-content:space-between;font-size:11px;color:#52525b;font-variant-numeric:tabular-nums"><span>油门 <b id="hudPedal" style="color:#a1a1aa">0%</b></span><span>Tesla-P4CAN-Ultra · 横屏防眩光模式</span></div>
 </div>
 <section class="panel" id="panelAbout"><div class="panelin"><div class="paneltop"><button aria-label="返回" class="backbtn">‹</button><div class="paneltitle">设置</div></div><div class="panelHero">关于</div><section class="card"><div class="body" style="padding:20px"><div style="display:inline-block;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.06em;background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff;margin-bottom:14px">Freedom404 · Tesla-P4CAN-Ultra</div><div class="sectiontitle">固件版本：</div><div id="aboutFirmwareVersion" style="font-size:28px;font-weight:750;margin-top:12px"></div><div class="sectiontitle" style="margin-top:24px">开发者：</div><div class="softNote" style="font-size:15px;font-weight:650;color:var(--ink)">lipanlp (Freedom404)</div><div class="softNote" style="font-size:12px;margin-top:4px">基于 P4can-universal-unlock（GPL-3.0）深度强化</div><div class="sectiontitle" style="margin-top:20px">开源仓库：</div><a href="https://github.com/lipanlp/Tesla-P4CAN-Ultra" target="_blank" rel="noopener noreferrer" style="display:block;margin-top:8px;overflow-wrap:anywhere;color:inherit">https://github.com/lipanlp/Tesla-P4CAN-Ultra</a></div></section></div></section>
 <section class="panel" id="panelBatteryPreheat"><div class="panelin"><div class="paneltop"><button aria-label="返回" class="backbtn">‹</button><div class="paneltitle">设置</div></div>
-<div class="panelHero">电池预热</div><div class="panelSub">电池预热和热状态。</div>
-<div class="sectionhead"><div class="sectiontitle">预热</div><div class="sectionnote">电池组</div></div>
+<div class="panelHero">电池热状态</div><div class="panelSub">电池热状态只读遥测（精简版已禁发预热指令）。</div>
+<div class="sectionhead"><div class="sectiontitle">热状态</div><div class="sectionnote">电池组</div></div>
 <section class="card">
 <div class="listrow"><div><div class="listkey">电池热状态</div><div class="listdesc" id="preheatDesc">仅只读遥测（精简版已禁发 0x082/0x347 预热指令）</div></div><div class="preheatRight"><span class="preheatState" id="preheatStatus" role="status">正在载入…</span><label class="toggle" hidden><input id="preheatToggle" type="checkbox" disabled/><span class="track"></span></label></div></div>
 <div class="listrow" id="preheatTargetRow" hidden><div><div class="listkey">自动关闭温度</div><div class="listdesc" id="preheatTargetDesc">达到平均温度后停止</div></div><select aria-label="Preheat auto-off target temperature" class="selectArrow labSelect" id="preheatTargetC" disabled><option value="20.0">20.0 °C</option><option value="25.0">25.0 °C</option><option value="30.0">30.0 °C</option><option value="35.0">35.0 °C</option><option value="40.0" selected>40.0 °C</option><option value="45.0">45.0 °C</option><option value="50.0">50.0 °C</option></select></div>
@@ -1752,14 +1752,14 @@ SOFTWARE.
 <section class="card"><div class="listrow"><div><div class="listkey">CAN 3 · <span data-can-role="3">PARTY</span></div><div class="listdesc" id="canGpio3Active">当前引脚不可用</div></div></div><div class="fieldgrid"><div class="field"><label for="canGpio3Tx">TX GPIO</label><input id="canGpio3Tx" aria-label="CAN 3 TX GPIO" type="number" inputmode="numeric" min="0" max="54" step="1" list="canGpioPins" value="26" disabled/></div><div class="field"><label for="canGpio3Rx">RX GPIO</label><input id="canGpio3Rx" aria-label="CAN 3 RX GPIO" type="number" inputmode="numeric" min="0" max="54" step="1" list="canGpioPins" value="27" disabled/></div></div></section>
 <datalist id="canGpioPins"><option value="0"></option><option value="1"></option><option value="2"></option><option value="3"></option><option value="4"></option><option value="5"></option><option value="7"></option><option value="8"></option><option value="9"></option><option value="10"></option><option value="11"></option><option value="12"></option><option value="13"></option><option value="20"></option><option value="21"></option><option value="22"></option><option value="23"></option><option value="26"></option><option value="27"></option><option value="28"></option><option value="29"></option><option value="30"></option><option value="31"></option><option value="32"></option><option value="33"></option><option value="34"></option><option value="35"></option><option value="36"></option><option value="37"></option><option value="38"></option><option value="39"></option><option value="40"></option><option value="41"></option><option value="42"></option><option value="43"></option><option value="44"></option><option value="45"></option><option value="46"></option><option value="47"></option><option value="48"></option><option value="49"></option><option value="50"></option><option value="51"></option><option value="52"></option><option value="53"></option></datalist>
 <section class="card"><div class="controlgrid"><button class="btn" id="canGpioReload">重新载入</button><button class="btn primary" id="canGpioSave" disabled>保存并重启</button></div><div class="softNote">支持 GPIO0–54。已占用：6、14–19、24–25、54（C6 / USB）。每个引脚只能使用一次。请检查板载接线和 I/O 电压；断电后再更改接线。重置功能或配置时会保留此映射；恢复出厂设置会清除。</div></section></div></section>
-<section class="panel" id="panelWireless"><div class="panelin"><div class="paneltop"><button aria-label="返回" class="backbtn"><svg aria-hidden="true" class="backIcon" viewbox="0 0 24 24"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button><div class="paneltitle">设置</div></div><div class="panelHero">无线连接</div><div class="panelSub">管理蓝牙、S3XY 自动重连和仪表盘 Wi-Fi 连接。</div><div class="settingsSaveState" role="status" aria-live="polite"></div>
-<section class="card" id="wirelessOverviewCard"><div class="detailRow"><div><div class="detailLeft">蓝牙总开关</div><div class="detailSub">立即开关 · 保留配对记录。</div></div><div style="display:flex;align-items:center;gap:9px"><span class="wirelessStatus" id="s3MasterState">—</span><label class="toggle"><input id="s3MasterToggle" type="checkbox"/><span class="track"></span></label></div></div><div class="detailRow"><div><div class="detailLeft">S3XY 自动连接</div><div class="detailSub">自动重新连接已保存的按键。</div></div><label class="toggle"><input id="s3AutoToggle" type="checkbox"/><span class="track"></span></label></div><div class="detailRow"><div><div class="detailLeft">Wi-Fi</div><div class="detailSub" id="wifiStatusSub">仪表盘接入点</div></div><span class="detailValue good" id="wirelessWifiState">开启 · 仪表盘 AP</span></div><div class="detailRow"><div><div class="detailLeft">已注册按键</div><div class="detailSub">已保存的 S3XY 设备记录</div></div><span class="detailValue" id="wirelessDeviceCount">0</span></div></section>
+<section class="panel" id="panelWireless"><div class="panelin"><div class="paneltop"><button aria-label="返回" class="backbtn"><svg aria-hidden="true" class="backIcon" viewbox="0 0 24 24"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button><div class="paneltitle">设置</div></div><div class="panelHero">无线连接</div><div class="panelSub">管理仪表盘 Wi-Fi 热点连接（精简版已禁用 S3XY 蓝牙按键）。</div><div class="settingsSaveState" role="status" aria-live="polite"></div>
+<section class="card" id="wirelessOverviewCard"><div class="detailRow" hidden><div><div class="detailLeft">蓝牙总开关</div><div class="detailSub">已禁用</div></div><div style="display:flex;align-items:center;gap:9px"><span class="wirelessStatus" id="s3MasterState">—</span><label class="toggle"><input id="s3MasterToggle" type="checkbox" disabled/><span class="track"></span></label></div></div><div class="detailRow" hidden><div><div class="detailLeft">S3XY 自动连接</div><div class="detailSub">已禁用</div></div><label class="toggle"><input id="s3AutoToggle" type="checkbox" disabled/><span class="track"></span></label></div><div class="detailRow"><div><div class="detailLeft">Wi-Fi</div><div class="detailSub" id="wifiStatusSub">仪表盘接入点</div></div><span class="detailValue good" id="wirelessWifiState">开启 · 仪表盘 AP</span></div><div class="detailRow" hidden><div><div class="detailLeft">已注册按键</div><div class="detailSub">已保存的 S3XY 设备记录</div></div><span class="detailValue" id="wirelessDeviceCount">0</span></div></section>
 <div class="detailSectionLabel">WI-FI 接入点</div>
 <section class="card"><div class="fieldgrid"><div class="field full"><label>WI-FI 名称（SSID）</label><input autocomplete="off" id="wifiSsid" maxlength="32" placeholder="P4-CAN-XXXX" type="text"/></div><div class="field full"><label>新密码 · 留空以保留当前密码</label><div style="display:flex;align-items:center;gap:8px"><input autocomplete="new-password" id="wifiPassword" maxlength="63" minlength="8" placeholder="Leave blank to keep current password" style="min-width:0;flex:1" type="password"/><button class="textbtn" id="wifiPasswordToggle" style="flex:0 0 auto;padding:5px" type="button">显示</button></div></div></div><div class="controlgrid"><button class="btn primary" id="wifiApply" style="grid-column:1/-1">应用 Wi-Fi 设置</button></div></section>
-<div class="softNote" id="wifiPasswordHint">Wi-Fi 设置保存在 NVS 中，重置功能设置时会保留。应用更改只会重启接入点，不会重启 CAN、BLE 或 MCU。如果 iPhone 未启用自动加入，请重新连接新的 Wi-Fi；仪表盘会自动恢复。</div>
-<div class="detailSectionLabel">蓝牙数据</div>
-<section class="card"><div class="detailRow clickable destructiveRow" id="s3ResetAll"><div><div class="detailLeft">重置蓝牙数据</div><div class="detailSub">移除所有 S3XY 设备、动作映射、BLE 配对信息和缓存的发现数据，然后重启 P4-CAN。</div></div><span class="chev">›</span></div></section>
-<div class="softNote">蓝牙总开关和全局自动连接设置会保留。要彻底移除控制器中的 BLE 配对数据库，必须先开启蓝牙。</div>
+<div class="softNote" id="wifiPasswordHint">Wi-Fi 设置保存在 NVS 中，重置功能设置时会保留。应用更改只会重启接入点，不会重启 CAN 或 MCU。如果 iPhone 未启用自动加入，请重新连接新的 Wi-Fi；仪表盘会自动恢复。</div>
+<div class="detailSectionLabel" hidden>蓝牙数据</div>
+<section class="card" hidden><div class="detailRow clickable destructiveRow" id="s3ResetAll"><div><div class="detailLeft">重置蓝牙数据</div><div class="detailSub">已禁用</div></div><span class="chev">›</span></div></section>
+<div class="softNote" hidden>蓝牙总开关和全局自动连接设置会保留。要彻底移除控制器中的 BLE 配对数据库，必须先开启蓝牙。</div>
 </div></section>
 
 
@@ -1770,11 +1770,11 @@ SOFTWARE.
 <section class="card diagAccordion" data-diag-category="system"><button class="listrow diagAccordionToggle" type="button" id="diagToggleSystem" data-diag-toggle="system" aria-expanded="false" aria-controls="diagBodySystem"><span class="listkey">P4 系统</span><span class="chev" aria-hidden="true">›</span></button><div class="diagAccordionBody" id="diagBodySystem" data-diag-section="system" role="region" aria-labelledby="diagToggleSystem" aria-hidden="true" inert><div class="diagAccordionInner"><div class="diagFreshness softNote" role="status">打开以刷新</div><div class="body"><div class="r"><span class="rk2">固件</span><span id="sysFw2">—</span></div><div class="r"><span class="rk2">芯片 / CPU</span><span id="diagChipCpu">—</span></div><div class="r"><span class="rk2">运行时间</span><span id="sysUptime">—</span></div><div class="r"><span class="rk2">RX 堆栈高水位 · A / B</span><span id="sysStackCan">—</span></div><div class="r"><span class="rk2">堆栈高水位 · CAN / Web / BLE</span><span id="sysStackSvc">—</span></div></div><div class="softNote">任务堆栈数值表示启动以来的最小剩余字节数；A / B 是逻辑工作路由，并非固定连接器。</div></div></div></section>
 <section class="card diagAccordion" data-diag-category="memory"><button class="listrow diagAccordionToggle" type="button" id="diagToggleMemory" data-diag-toggle="memory" aria-expanded="false" aria-controls="diagBodyMemory"><span class="listkey">内存使用情况</span><span class="chev" aria-hidden="true">›</span></button><div class="diagAccordionBody" id="diagBodyMemory" data-diag-section="memory" role="region" aria-labelledby="diagToggleMemory" aria-hidden="true" inert><div class="diagAccordionInner"><div class="diagFreshness softNote" role="status">打开以刷新</div><div class="body"><div class="r"><span class="rk2">内部 RAM · 空闲 / 最低值</span><span id="sysInternalRam">—</span></div><div class="r"><span class="rk2">内部 RAM · 最大连续块</span><span id="sysInternalLargest">—</span></div><div class="r"><span class="rk2">PSRAM · 空闲 / 总量</span><span id="sysPsram">—</span></div><div class="r"><span class="rk2">PSRAM · 最低值 / 最大块</span><span id="sysPsramBlocks">—</span></div></div><div class="softNote">在 P4 上测量。最低值自启动以来累计。不会测量 C6 的内存和 CPU 使用情况。</div></div></div></section>
 <section class="card diagAccordion" data-diag-category="wireless"><button class="listrow diagAccordionToggle" type="button" id="diagToggleWireless" data-diag-toggle="wireless" aria-expanded="false" aria-controls="diagBodyWireless"><span class="listkey">C6 / Wi-Fi</span><span class="chev" aria-hidden="true">›</span></button><div class="diagAccordionBody" id="diagBodyWireless" data-diag-section="wireless" role="region" aria-labelledby="diagToggleWireless" aria-hidden="true" inert><div class="diagAccordionInner"><div class="diagFreshness softNote" role="status">打开以刷新</div><div class="body"><div class="r"><span class="rk2">Hosted 状态</span><span id="diagNetworkState">—</span></div><div class="r"><span class="rk2">Hosted · P4 / C6</span><span id="diagHostedVersion">—</span></div><div class="r"><span class="rk2">Wi-Fi 状态</span><span id="diagWifiState">—</span></div><div class="r"><span class="rk2">AP 客户端</span><span id="diagWifiSsid">—</span></div><div class="r"><span class="rk2">地址</span><span id="diagWifiAddress">—</span></div></div><div class="softNote">仪表盘服务器运行在 P4 上。C6 通过 ESP-Hosted SDIO 提供无线通信。Hosted 版本信息为启动时观测值。</div></div></div></section>
-<section class="card diagAccordion" data-diag-category="ble"><button class="listrow diagAccordionToggle" type="button" id="diagToggleBle" data-diag-toggle="ble" aria-expanded="false" aria-controls="diagBodyBle"><span class="listkey">BLE 状态</span><span class="chev" aria-hidden="true">›</span></button><div class="diagAccordionBody" id="diagBodyBle" data-diag-section="ble" role="region" aria-labelledby="diagToggleBle" aria-hidden="true" inert><div class="diagAccordionInner"><div class="diagFreshness softNote" role="status">打开以刷新</div><div class="body"><div class="r"><span class="rk2">蓝牙总开关</span><span id="diagBleMaster">—</span></div><div class="r"><span class="rk2">协议栈已初始化</span><span id="diagBleInit">—</span></div><div class="r"><span class="rk2">已连接 / 已配对</span><span id="diagBleConnections">—</span></div><div class="r"><span class="rk2">配对</span><span id="diagBlePairing">—</span></div><div class="r"><span class="rk2">加密检查</span><span id="diagBleCrypto">—</span></div><div class="r"><span class="rk2">上次错误</span><span id="diagBleError">—</span></div><div class="r"><span class="rk2">日志容量</span><span id="sysBleLogCap">—</span></div></div><div class="softNote">不可用的遥测数据显示为 —。BLE 设置位于“无线连接”。</div></div></div></section>
+<section class="card diagAccordion" data-diag-category="ble" hidden><button class="listrow diagAccordionToggle" type="button" id="diagToggleBle" data-diag-toggle="ble" aria-expanded="false" aria-controls="diagBodyBle"><span class="listkey">BLE 状态</span><span class="chev" aria-hidden="true">›</span></button><div class="diagAccordionBody" id="diagBodyBle" data-diag-section="ble" role="region" aria-labelledby="diagToggleBle" aria-hidden="true" inert><div class="diagAccordionInner"><div class="diagFreshness softNote" role="status">打开以刷新</div><div class="body"><div class="r"><span class="rk2">蓝牙总开关</span><span id="diagBleMaster">—</span></div><div class="r"><span class="rk2">协议栈已初始化</span><span id="diagBleInit">—</span></div><div class="r"><span class="rk2">已连接 / 已配对</span><span id="diagBleConnections">—</span></div><div class="r"><span class="rk2">配对</span><span id="diagBlePairing">—</span></div><div class="r"><span class="rk2">加密检查</span><span id="diagBleCrypto">—</span></div><div class="r"><span class="rk2">上次错误</span><span id="diagBleError">—</span></div><div class="r"><span class="rk2">日志容量</span><span id="sysBleLogCap">—</span></div></div><div class="softNote">不可用的遥测数据显示为 —。BLE 设置位于“无线连接”。</div></div></div></section>
 <section class="card diagAccordion" data-diag-category="can1"><button class="listrow diagAccordionToggle" type="button" id="diagToggleCan1" data-diag-toggle="can1" aria-expanded="false" aria-controls="diagBodyCan1"><span class="listkey">CAN 1 · <span data-can-role="1">车身</span></span><span class="chev" aria-hidden="true">›</span></button><div class="diagAccordionBody" id="diagBodyCan1" data-diag-section="can1" role="region" aria-labelledby="diagToggleCan1" aria-hidden="true" inert><div class="diagAccordionInner"><div class="diagFreshness softNote" role="status">打开以刷新</div><div class="detailSectionLabel">状态</div><div class="body"><div class="r"><span class="rk2">状态 / 数据时效</span><span id="diagCan1State">—</span></div><div class="r"><span class="rk2">控制器 · TX / RX</span><span id="diagCan1Pins">—</span></div><div class="r"><span class="rk2">模式 / 位速率</span><span id="diagCan1Mode">—</span></div><div class="r"><span class="rk2">初始化</span><span id="diagCan1Init">—</span></div></div><div class="softNote">控制器状态超过 1 秒会标记为 STALE。引脚信息对应物理连接器。</div><div class="detailSectionLabel">流量</div><div class="body"><div class="r"><span class="rk2">状态 / 数据时效</span><span id="diagCan1TrafficState">—</span></div><div class="r"><span class="rk2">RX / 上次报文</span><span id="diagCan1Rx">—</span></div><div class="r"><span class="rk2">RX 调用 / 结果</span><span id="diagCan1Polls">—</span></div><div class="r"><span class="rk2">队列 · RX / TX</span><span id="diagCan1Queues">—</span></div><div class="r"><span class="rk2">TX 成功 / 被拒</span><span id="diagCan1Tx">—</span></div></div><div class="softNote">RX 总量和调用次数自启动以来累计。TX 成功和被拒数量自“重置统计”后累计。队列数据为当前快照。TX OK 表示报文已被驱动队列接受。</div><div class="detailSectionLabel">错误</div><div class="body"><div class="r"><span class="rk2">状态 / 数据时效</span><span id="diagCan1ErrorsState">—</span></div><div class="r"><span class="rk2">TEC / REC</span><span id="diagCan1Errors">—</span></div><div class="r"><span class="rk2">总线 / 仲裁 / TX 错误</span><span id="diagCan1DriverErrors">—</span></div><div class="r"><span class="rk2">RX 丢失 / 溢出</span><span id="diagCan1Loss">—</span></div></div><div class="softNote" id="diagCan1ErrorNote">TEC 和 REC 为当前快照。驱动错误和丢失计数自安装控制器后累计。</div><div class="detailSectionLabel">恢复</div><div class="body"><div class="r"><span class="rk2">状态 / 数据时效</span><span id="diagCan1RecoveryState">—</span></div><div class="r"><span class="rk2">BUS OFF</span><span id="diagCan1BusOff">—</span></div><div class="r"><span class="rk2">恢复次数 / 失败次数</span><span id="diagCan1Recovery">—</span></div></div><div class="softNote">BUS OFF 和恢复次数自“重置统计”后累计。重新初始化会重启所有物理控制器并重置驱动计数器。</div></div></div></section>
 <section class="card diagAccordion" data-diag-category="can2"><button class="listrow diagAccordionToggle" type="button" id="diagToggleCan2" data-diag-toggle="can2" aria-expanded="false" aria-controls="diagBodyCan2"><span class="listkey">CAN 2 · <span data-can-role="2">底盘</span></span><span class="chev" aria-hidden="true">›</span></button><div class="diagAccordionBody" id="diagBodyCan2" data-diag-section="can2" role="region" aria-labelledby="diagToggleCan2" aria-hidden="true" inert><div class="diagAccordionInner"><div class="diagFreshness softNote" role="status">打开以刷新</div><div class="detailSectionLabel">状态</div><div class="body"><div class="r"><span class="rk2">状态 / 数据时效</span><span id="diagCan2State">—</span></div><div class="r"><span class="rk2">控制器 · TX / RX</span><span id="diagCan2Pins">—</span></div><div class="r"><span class="rk2">模式 / 位速率</span><span id="diagCan2Mode">—</span></div><div class="r"><span class="rk2">初始化</span><span id="diagCan2Init">—</span></div></div><div class="softNote">控制器状态超过 1 秒会标记为 STALE。引脚信息对应物理连接器。</div><div class="detailSectionLabel">流量</div><div class="body"><div class="r"><span class="rk2">状态 / 数据时效</span><span id="diagCan2TrafficState">—</span></div><div class="r"><span class="rk2">RX / 上次报文</span><span id="diagCan2Rx">—</span></div><div class="r"><span class="rk2">RX 调用 / 结果</span><span id="diagCan2Polls">—</span></div><div class="r"><span class="rk2">队列 · RX / TX</span><span id="diagCan2Queues">—</span></div><div class="r"><span class="rk2">TX 成功 / 被拒</span><span id="diagCan2Tx">—</span></div></div><div class="softNote">RX 总量和调用次数自启动以来累计。TX 成功和被拒数量自“重置统计”后累计。队列数据为当前快照。TX OK 表示报文已被驱动队列接受。</div><div class="detailSectionLabel">错误</div><div class="body"><div class="r"><span class="rk2">状态 / 数据时效</span><span id="diagCan2ErrorsState">—</span></div><div class="r"><span class="rk2">TEC / REC</span><span id="diagCan2Errors">—</span></div><div class="r"><span class="rk2">总线 / 仲裁 / TX 错误</span><span id="diagCan2DriverErrors">—</span></div><div class="r"><span class="rk2">RX 丢失 / 溢出</span><span id="diagCan2Loss">—</span></div></div><div class="softNote" id="diagCan2ErrorNote">TEC 和 REC 为当前快照。驱动错误和丢失计数自安装控制器后累计。</div><div class="detailSectionLabel">恢复</div><div class="body"><div class="r"><span class="rk2">状态 / 数据时效</span><span id="diagCan2RecoveryState">—</span></div><div class="r"><span class="rk2">BUS OFF</span><span id="diagCan2BusOff">—</span></div><div class="r"><span class="rk2">恢复次数 / 失败次数</span><span id="diagCan2Recovery">—</span></div></div><div class="softNote">BUS OFF 和恢复次数自“重置统计”后累计。重新初始化会重启所有物理控制器并重置驱动计数器。</div></div></div></section>
 <section class="card diagAccordion" data-diag-category="can3"><button class="listrow diagAccordionToggle" type="button" id="diagToggleCan3" data-diag-toggle="can3" aria-expanded="false" aria-controls="diagBodyCan3"><span class="listkey">CAN 3 · <span data-can-role="3">PARTY</span></span><span class="chev" aria-hidden="true">›</span></button><div class="diagAccordionBody" id="diagBodyCan3" data-diag-section="can3" role="region" aria-labelledby="diagToggleCan3" aria-hidden="true" inert><div class="diagAccordionInner"><div class="diagFreshness softNote" role="status">打开以刷新</div><div class="detailSectionLabel">状态</div><div class="body"><div class="r"><span class="rk2">状态 / 数据时效</span><span id="diagCan3State">—</span></div><div class="r"><span class="rk2">控制器 · TX / RX</span><span id="diagCan3Pins">—</span></div><div class="r"><span class="rk2">模式 / 位速率</span><span id="diagCan3Mode">—</span></div><div class="r"><span class="rk2">初始化</span><span id="diagCan3Init">—</span></div></div><div class="softNote">控制器状态超过 1 秒会标记为 STALE。引脚信息对应物理连接器。</div><div class="detailSectionLabel">流量</div><div class="body"><div class="r"><span class="rk2">状态 / 数据时效</span><span id="diagCan3TrafficState">—</span></div><div class="r"><span class="rk2">RX / 上次报文</span><span id="diagCan3Rx">—</span></div><div class="r"><span class="rk2">RX 调用 / 结果</span><span id="diagCan3Polls">—</span></div><div class="r"><span class="rk2">队列 · RX / TX</span><span id="diagCan3Queues">—</span></div><div class="r"><span class="rk2">TX 成功 / 被拒</span><span id="diagCan3Tx">—</span></div></div><div class="softNote">RX 总量和调用次数自启动以来累计。TX 成功和被拒数量自“重置统计”后累计。队列数据为当前快照。TX OK 表示报文已被驱动队列接受。</div><div class="detailSectionLabel">错误</div><div class="body"><div class="r"><span class="rk2">状态 / 数据时效</span><span id="diagCan3ErrorsState">—</span></div><div class="r"><span class="rk2">TEC / REC</span><span id="diagCan3Errors">—</span></div><div class="r"><span class="rk2">总线 / 仲裁 / TX 错误</span><span id="diagCan3DriverErrors">—</span></div><div class="r"><span class="rk2">RX 丢失 / 溢出</span><span id="diagCan3Loss">—</span></div></div><div class="softNote" id="diagCan3ErrorNote">TEC 和 REC 为当前快照。驱动错误和丢失计数自安装控制器后累计。</div><div class="detailSectionLabel">恢复</div><div class="body"><div class="r"><span class="rk2">状态 / 数据时效</span><span id="diagCan3RecoveryState">—</span></div><div class="r"><span class="rk2">BUS OFF</span><span id="diagCan3BusOff">—</span></div><div class="r"><span class="rk2">恢复次数 / 失败次数</span><span id="diagCan3Recovery">—</span></div></div><div class="softNote">BUS OFF 和恢复次数自“重置统计”后累计。重新初始化会重启所有物理控制器并重置驱动计数器。</div></div></div></section>
-<section class="card diagAccordion" data-diag-category="recovery"><button class="listrow diagAccordionToggle" type="button" id="diagToggleRecovery" data-diag-toggle="recovery" aria-expanded="false" aria-controls="diagBodyRecovery"><span class="listkey">日志与恢复</span><span class="chev" aria-hidden="true">›</span></button><div class="diagAccordionBody" id="diagBodyRecovery" data-diag-section="recovery" role="region" aria-labelledby="diagToggleRecovery" aria-hidden="true" inert><div class="diagAccordionInner"><div class="diagFreshness softNote" role="status">打开以刷新</div><div class="body"><div class="r"><span class="rk2">强制重新初始化 / 失败次数</span><span id="sysReinit">—</span></div><div class="r"><span class="rk2">上次恢复原因</span><span id="sysReason">—</span></div></div><div class="detailSectionLabel">下载</div><div class="diagButtons"><button class="btn linkbtn" id="diagSystemStatsJson">统计 JSON</button><a class="btn linkbtn" href="/api/system/boot-capture.csv">启动 CSV</a><button class="btn linkbtn" id="diagBleCsvSystem">BLE CSV</button><button class="btn linkbtn" id="diagCanATxCsv">路由 A TX CSV</button><button class="btn linkbtn" id="diagCanBTxCsv">路由 B TX CSV</button><button class="btn linkbtn" id="diagCanErrorsJson">CAN 错误 JSON</button></div></div></div></section>
+<section class="card diagAccordion" data-diag-category="recovery"><button class="listrow diagAccordionToggle" type="button" id="diagToggleRecovery" data-diag-toggle="recovery" aria-expanded="false" aria-controls="diagBodyRecovery"><span class="listkey">日志与恢复</span><span class="chev" aria-hidden="true">›</span></button><div class="diagAccordionBody" id="diagBodyRecovery" data-diag-section="recovery" role="region" aria-labelledby="diagToggleRecovery" aria-hidden="true" inert><div class="diagAccordionInner"><div class="diagFreshness softNote" role="status">打开以刷新</div><div class="body"><div class="r"><span class="rk2">强制重新初始化 / 失败次数</span><span id="sysReinit">—</span></div><div class="r"><span class="rk2">上次恢复原因</span><span id="sysReason">—</span></div></div><div class="detailSectionLabel">下载</div><div class="diagButtons"><button class="btn linkbtn" id="diagSystemStatsJson">统计 JSON</button><a class="btn linkbtn" href="/api/system/boot-capture.csv">启动 CSV</a><button class="btn linkbtn" id="diagBleCsvSystem" hidden>BLE CSV</button><button class="btn linkbtn" id="diagCanATxCsv">路由 A TX CSV</button><button class="btn linkbtn" id="diagCanBTxCsv">路由 B TX CSV</button><button class="btn linkbtn" id="diagCanErrorsJson">CAN 错误 JSON</button></div></div></div></section>
 <div class="detailSectionLabel">操作</div><section class="card" id="diagActionsCard"><div class="diagButtons"><button class="btn" id="btnResetStats">重置统计</button><button class="btn" id="btnReinit">重新初始化</button></div><div class="softNote">“重置统计”会清除应用计数器和已保存的 BUS OFF 记录；RX 总数和驱动计数器会保留。“重新初始化”会重启全部 3 个 CAN 控制器并重置其驱动计数器。</div></section></div></section>
 
 
@@ -1831,7 +1831,8 @@ function loadPins(){
   try{
     const found=JSON.parse(localStorage.getItem(pinKey()));
     if(Array.isArray(found)){
-      savedPins=[...new Set(found.filter(x=>pinnable.includes(x)))].slice(0,defaultPins.length);
+      const clean=[...new Set(found.filter(x=>pinnable.includes(x)))];
+      savedPins=[...new Set([...clean,...defaultPins])].slice(0,defaultPins.length);
     }else{
       const legacy=JSON.parse(localStorage.getItem('p4canHomePins.v2.'+window.__p4ProfileId));
       if(Array.isArray(legacy)&&legacy.length){
@@ -2764,7 +2765,7 @@ function forceHomeTop(){showPage('home');window.scrollTo({top:0,behavior:'auto'}
 async function reconnectProbe(){const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),1100);try{const r=await dashboardFetch('/api/profile/status?probe='+Date.now(),{cache:'no-store',signal:ctl.signal});return r.ok}catch(e){return false}finally{clearTimeout(timer)}}
 async function waitForP4CanReconnect(opts={}){const seq=++reconnectWatchSeq,start=Date.now(),minWait=Number(opts.minWaitMs)||2200;showReconnectScreen(opts.title||'正在重新连接 P4-CAN',opts.sub||'If Wi-Fi Auto-Join is disabled, reconnect to the P4-CAN access point manually.\nThis page will resume automatically.',opts.phase||'rebooting');for(;;){if(seq!==reconnectWatchSeq)return;await new Promise(r=>setTimeout(r,900));const up=await reconnectProbe();if(!up){setConn(false);continue}if(Date.now()-start<minWait)continue;if('scrollRestoration' in history)history.scrollRestoration='manual';location.replace('/?resume='+Date.now()+(opts.otaSuccess?'&ota=1':''));return}}
 window.waitForP4CanReconnect=waitForP4CanReconnect;
-async function fetchWifi(force=false){try{const w=await jget('/api/wifi/status');$('wirelessWifiState').textContent='ON · '+w.ssid;$('wifiStatusSub').textContent=(w.ip||'192.168.4.1')+' · 仪表盘 AP';if($('wirelessDesc'))$('wirelessDesc').textContent='蓝牙、S3XY 自动连接 · Wi-Fi '+w.ssid;if($('wifiPasswordHint'))$('wifiPasswordHint').textContent=(w.passwordIsDefault?'DEFAULT PASSWORD · CHANGE RECOMMENDED. ':'')+'Wi-Fi 设置保存在 NVS 中，重置功能设置时会保留。应用更改只会重启接入点，不会重启 CAN、BLE 或 MCU。';if(force||!wifiDirty){$('wifiSsid').value=w.ssid||'';$('wifiPassword').value='';wifiDirty=false;$('wifiApply').textContent='应用 Wi-Fi 设置'}}catch(e){}}
+async function fetchWifi(force=false){try{const w=await jget('/api/wifi/status');$('wirelessWifiState').textContent='ON · '+w.ssid;$('wifiStatusSub').textContent=(w.ip||'192.168.4.1')+' · 仪表盘 AP';if($('wirelessDesc'))$('wirelessDesc').textContent='仪表盘 Wi-Fi 热点 · '+(w.ssid||'P4-CAN');if($('wifiPasswordHint'))$('wifiPasswordHint').textContent=(w.passwordIsDefault?'DEFAULT PASSWORD · CHANGE RECOMMENDED. ':'')+'Wi-Fi 设置保存在 NVS 中，重置功能设置时会保留。应用更改只会重启接入点，不会重启 CAN、BLE 或 MCU。';if(force||!wifiDirty){$('wifiSsid').value=w.ssid||'';$('wifiPassword').value='';wifiDirty=false;$('wifiApply').textContent='应用 Wi-Fi 设置'}}catch(e){}}
 function utf8Bytes(v){return new TextEncoder().encode(v).length}
 $('wifiSsid').oninput=$('wifiPassword').oninput=()=>{wifiDirty=true;$('wifiApply').textContent='应用 Wi-Fi 设置 · 尚未保存'};
 $('wifiPasswordToggle').onclick=()=>{const p=$('wifiPassword'),show=p.type==='password';p.type=show?'text':'password';$('wifiPasswordToggle').textContent=show?'Hide':'Show'};
@@ -3457,7 +3458,7 @@ function renderSettingsLite(s){
   if($('setBlinkDesc'))$('setBlinkDesc').textContent="NOA 变道时自动触发转向灯";
   if($('setSumDesc'))$('setSumDesc').textContent="查看当前召唤会话和状态。";
   const alcOn=Number(lab.alcMode)===2;syncChecks(['alcSettingsToggle'],alcOn);if($('setAlcDesc'))$('setAlcDesc').textContent="非高速道路变道";
-  const btOn=!!sx.bluetoothEnabled;if($('wirelessDesc'))$('wirelessDesc').textContent=(btOn?'蓝牙已开启':'蓝牙已关闭')+' · 自动连接 '+(sx.autoEnabled?'ON':'OFF');
+  const btOn=!!sx.bluetoothEnabled;if($('wirelessDesc')&&!$('wirelessDesc').textContent.includes('· '))$('wirelessDesc').textContent='仪表盘 Wi-Fi 热点配置';
 }
 let homeSlowLast=0;
 function showingSnapshot(){
@@ -3516,9 +3517,9 @@ function renderPreheat(s){
   if(!s)return;
   preheatSaved=s;
   const t=$('preheatToggle');
-  t.disabled=preheatSaving||s.supported!==true;
+  t.disabled=true;
   t.checked=s.enabled===true;
-  $('preheatDesc').textContent=s.tripId==='0x347'?'在 0x347 上发送':s.tripId==='0x082'?'在 0x082 上发送':'充电前预热';
+  $('preheatDesc').textContent='仅只读遥测（精简版已禁发 0x082/0x347 预热指令）';
   $('preheatStatus').textContent=heatStatus(s);
   renderPreheatBms(s);
   renderPreheatExtra(s);
@@ -3741,7 +3742,7 @@ function renderPreheatTarget(s){
   const inp=$('preheatTargetC'),d=$('preheatTargetDesc');
   if(!inp)return;
   const supported=s.supported===true,reached=s.targetReached===true,target=Number(s.targetC);
-  inp.disabled=preheatSaving||!supported;
+  inp.disabled=true;
   if(document.activeElement!==inp){
     /* The dropdown carries the 5 C presets only. A target saved by an older
        build - the 2 C dropdown, or the 0.5 C number field before that - can
@@ -3804,13 +3805,13 @@ function displayHeat(){
   $('heatState').textContent=preheatSaving?'提交中':status;
   card.toggleAttribute('data-heating',!preheatSaving&&status==='加热中');
   const action=$('heatAction');
-  action.disabled=!ready||(!enabled&&(!hasTarget||reached));
+  action.disabled=true;
   action.toggleAttribute('data-stop',enabled);
   action.textContent=heatWrite==='enabled'?'请稍候':enabled?(status==='加热中'?'停止预热':'取消请求'):reached?'已到目标':'开启预热';
   $('heatAvg').textContent=hasAvg?avg.toFixed(1):'—';
   $('heatGoal').textContent=hasTarget?String(target):'—';
   $('heatProgress').style.width=hasTarget&&hasAvg?Math.max(0,Math.min(100,avg/target*100))+'%':'0%';
-  heatTarget.disabled=!ready||!hasTarget;
+  heatTarget.disabled=true;
   if(hasTarget){
     const value=target.toFixed(1);
     const old=heatTarget.querySelector('[data-odd]');
@@ -3824,7 +3825,7 @@ function displayHeat(){
   $('homeHeatNote').textContent=heatWarning;
   if(heatPanelVisible()){
     $('preheatToggle').disabled=true;
-    $('preheatTargetC').disabled=!ready||!hasTarget;
+    $('preheatTargetC').disabled=true;
     if(s)$('preheatToggle').checked=enabled;
     $('preheatStatus').textContent=heatWarning||(preheatSaving?'提交中':status);
   }
@@ -3847,24 +3848,8 @@ async function fetchPreheat(){
   }finally{heatReadBusy=false}
 }
 async function saveHeat(field,value){
-  if(preheatSaving||!heatFresh()||!canShowHeat()||otaUploading||downloadInProgress){displayHeat();return}
-  const temperature=field==='targetC';
-  if(temperature&&(!Number.isFinite(value)||value<20||value>50)){displayHeat();return}
-  if(!temperature&&value&&preheatSaved.targetReached){displayHeat();return}
-  const arg=temperature?value.toFixed(1):value?'1':'0';
-  heatEpoch++;preheatSaving=true;heatWrite=field;heatWarning='';displayHeat();
-  try{
-    const s=await vehicleRequest('/api/preheat/set?'+field+'='+encodeURIComponent(arg),'POST');
-    acceptHeat(s);
-    if((temperature?validNumber(s.targetC):s.enabled)!==value)heatWarning='设备未确认变更，请检查当前状态';
-  }catch(e){
-    heatSeenAt=0;heatWarning='保存未确认，请检查当前状态';
-  }finally{
-    preheatSaving=false;heatWrite='';
-    if(heatPanelVisible()&&heatFresh())renderPreheat(preheatSaved);
-    displayHeat();
-    if(!heatSeenAt)fetchPreheat();
-  }
+  // Read-only telemetry fork: preheat TX writes are permanently disabled.
+  displayHeat();return;
 }
 $('heatAction').onclick=()=>saveHeat('enabled',!preheatSaved?.enabled);
 heatTarget.onchange=()=>saveHeat('targetC',Number(heatTarget.value));
@@ -3895,7 +3880,7 @@ function pollTick(force=false){
   else if(p==='panelDiag'){if(activeDiagBody())pollDue('sys',1600,fetchSys,now,force);else pollDue('heartbeat',3000,fetchHeartbeat,now,false)}
   else if(p==='panelCanGpio')pollDue('heartbeat',3000,fetchHeartbeat,now,false);
   else if(p==='panelOta')pollDue('heartbeat',2500,fetchHeartbeat,now,force);
-  else if(p==='panelWireless')pollDue('s3',1000,fetchS3,now,force);
+  else if(p==='panelWireless')pollDue('heartbeat',3000,fetchHeartbeat,now,false);
   else if(['panelDevice','panelDeviceDiag','panelPair'].includes(p))pollDue('s3',800,fetchS3,now,force);
   else if(p==='panelAbout')pollDue('about',3000,fetchAbout,now,force);
   else if(p==='panelBatteryPreheat')pollDue('preheat',1500,fetchPreheat,now,force);
@@ -3924,8 +3909,6 @@ function pollTick(force=false){
   if(currentPage==='features'&&!document.querySelector('[data-group="assist"]').hidden){
     pollDue('homeSnap',1000,()=>fetchHomeSnapshot(force),now,force);
     pollDue('driverMonitoring',1200,fetchDriverMonitoringControl,now,force);
-    pollDue('isaSuppression',1200,fetchIsaSuppressionControl,now,force);
-    pollDue('summonRange',2000,fetchSummonRange,now,force);
   }
  }
  else pollDue('heartbeat',3000,fetchHeartbeat,now,false);
