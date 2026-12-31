@@ -460,6 +460,28 @@ static void testSteeringGuardStraightCurveLaneChangeAndSettle() {
   assert(nagSteeringGuardObservePure(sg, makeTel(150, 90u, 2u), UINT32_MAX - 100u));
   assert(nagSteeringGuardObservePure(sg, makeTel(150, 10u, 2u), 898u));
   assert(!nagSteeringGuardObservePure(sg, makeTel(150, 10u, 2u), 899u));
+
+  // 8. Real 2026 Model Y L replay (t=3871.008..3873.729s from P4-CAN_CAN_ERRORS.json):
+  //    Gentle left bend (<=3 deg/s) MUST stay open; right swing at 3873.2s (6.1 deg/s)
+  //    MUST trip ACTIVE_STEER BEFORE Mode H ramped negative at 3873.5s!
+  nagSteeringGuardResetPure(sg);
+  struct ReplayPt { uint32_t ms; int16_t sasDeciDeg; };
+  const ReplayPt realYl[] = {
+    {1008u, -25}, {1108u, -25}, {1209u, -25}, {1308u, -28}, {1417u, -29},
+    {1518u, -29}, {1619u, -31}, {1718u, -32}, {1817u, -33}, {1917u, -33},
+    {2018u, -36}, {2119u, -38}, {2217u, -38}, {2319u, -38}, {2417u, -37},
+    {2517u, -35}, {2618u, -32}, {2717u, -30}, {2917u, -22}, {3119u, -12},
+    {3219u,  -6}, {3318u,  -3}, {3417u,   1}, {3517u,   3}, {3617u,   6},
+    {3716u,  10},
+  };
+  bool trippedBeforeRamp = false;
+  for (const auto &pt : realYl) {
+    const bool blocked = nagSteeringGuardObservePure(sg, makeTel(pt.sasDeciDeg, 15u, 2u), pt.ms);
+    if (pt.ms <= 2717u) assert(!blocked); // straight & gentle <=3 deg/s curve stays open
+    if (pt.ms <= 3417u && blocked) trippedBeforeRamp = true;
+    if (pt.ms >= 3517u) assert(blocked);  // stays paused through 3873.5..3873.7s!
+  }
+  assert(trippedBeforeRamp && (sg.lastTriggerMask & NAG_STEER_TRIG_RATE) != 0u);
 }
 
 static void testModeHFsdSafeDefaultsMigrationAndCarrierCap() {

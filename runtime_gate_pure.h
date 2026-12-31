@@ -66,7 +66,7 @@ static inline bool nagLaneChangeBlocksPure(
 //   - Byte 4[7:6] = EPAS3S_handsOnLevel (0..3)
 //   - Byte 4[5:0]:Byte 5 = EPAS3S_internalSAS (0.1 deg, offset -819.2, center 8192)
 //   - Byte 6[7:5] = EPAS3S_eacStatus (0=INHIBITED, 1=AVAIL, 2=ACTIVE, 3=FAULT, ...)
-static constexpr uint16_t NAG_STEER_RATE_BLOCK_DECI_DPS_PURE = 100u;   // 10.0 deg/s
+static constexpr uint16_t NAG_STEER_RATE_BLOCK_DECI_DPS_PURE = 50u;    // 5.0 deg/s (calibrated on real Model Y L highway lane-change 6.1 deg/s vs straight 0..2 deg/s)
 static constexpr uint16_t NAG_STEER_ANGLE_BLOCK_DECI_DEG_PURE = 250u;  // 25.0 deg
 static constexpr uint16_t NAG_STEER_STOCK_TORQUE_BLOCK_RAW_PURE = 80u; // 0.80 Nm OEM torque
 static constexpr uint32_t NAG_STEER_SETTLE_MS_PURE = 1000u;            // 1.0 s settle cooldown
