@@ -315,6 +315,24 @@ static void r79DmsLaunchGuardObserveGear(bool gearValid, uint8_t gearRaw) {
   portEXIT_CRITICAL(&driverMonitoringControlMux);
 }
 
+static void r79DmsLaunchGuardObserveSpeed(bool speedValid, uint16_t speedRaw) {
+#if P4_DMS_LAUNCH_GUARD_ENABLE
+  const bool requireSpeed = activeProfileNagTorqueSupported();
+  const int32_t speedKphX100 = speedValid ? nagPartySpeedKphX100Pure(speedRaw) : 0;
+  portENTER_CRITICAL(&driverMonitoringControlMux);
+  const bool wasMoving = r79DmsLaunchGuard.movingInDrive;
+  r79DmsLaunchGuardObserveSpeedPure(
+      r79DmsLaunchGuard, requireSpeed, speedValid, speedKphX100,
+      P4_DMS_LAUNCH_MIN_SPEED_KPH_X100);
+  if (wasMoving && !r79DmsLaunchGuard.movingInDrive) {
+    r79DmsGuardResetGen++;
+  }
+  portEXIT_CRITICAL(&driverMonitoringControlMux);
+#else
+  (void)speedValid; (void)speedRaw;
+#endif
+}
+
 // Read-only evaluation for HTTP GET / snapshot endpoints: never mutates CAN-owned
 // r79DmsLaunchGuard state, samples millis() AFTER reading producer timestamps, and
 // uses clamped elapsed math so cross-core scheduling jitter can never underflow.
@@ -361,7 +379,7 @@ static R79DmsLaunchGuardDecisionPure r79DmsLaunchGuardSnapshot() {
       r79DmsTimestampFreshPure(now, (uint32_t)speedMs, R79_DMS_SPEED_FRESH_MS_PURE);
   const int32_t speedKphX100 = speedFreshValid ? nagPartySpeedKphX100Pure(speedRaw) : 0;
 
-  return r79DmsLaunchGuardPeekPure(
+  const R79DmsLaunchGuardDecisionPure decision = r79DmsLaunchGuardPeekPure(
       localGuard,
       enabled, supported,
       apValid, apActive,
@@ -371,6 +389,20 @@ static R79DmsLaunchGuardDecisionPure r79DmsLaunchGuardSnapshot() {
       TESLA_GEAR_D,
       P4_DMS_LAUNCH_DELAY_MS,
       P4_DMS_LAUNCH_MIN_SPEED_KPH_X100);
+  if (decision.reason == R79_DMS_GUARD_WAIT_DELAY_PURE ||
+      decision.reason == R79_DMS_GUARD_ACTIVE_PURE) {
+    bool stockValid = false;
+    uint32_t stockMs = 0u;
+    portENTER_CRITICAL(&r79LabMux);
+    stockValid = r79LabStockValid;
+    stockMs = r79LabLastStockMs;
+    portEXIT_CRITICAL(&r79LabMux);
+    if (!twaiReady || canTxAdministrativeHold || !stockValid ||
+        !r79DmsTimestampFreshPure(now, stockMs, 1500u)) {
+      return {false, R79_DMS_GUARD_WAIT_BUS_PURE, 0u};
+    }
+  }
+  return decision;
 #endif
 }
 
@@ -486,7 +518,7 @@ static void r79LabObserve3fdMux1(const uint8_t *data, uint8_t dlc) {
   r79LabStockValid = true;
   r79LabStockCabinCamera = cabin;
   r79Lab3fdRx++;
-  r79LabLastStockMs = now;
+  r79LabLastStockMs = now ? now : 1u;
   memcpy(r79LabLastStockRaw, data, 8);
   // Do NOT overwrite LAST TX here. Stock RX and our last injected frame are
   // deliberately independent so the LAB UI cannot flicker STOCK -> STOCK
@@ -1447,8 +1479,12 @@ static void summonHeartbeatOverrideResetUnderTxBarrier() {
 // update. The uncontended take is intentionally preferred over a conditional
 // optimization on these safety-relevant transitions.
 static bool countryOverrideAuthorizationBarrierLock() {
+#if !P4_ENABLE_COUNTRY_OVERRIDE
+  return false;
+#else
   return canTxBarrierMutex &&
          xSemaphoreTake(canTxBarrierMutex, portMAX_DELAY) == pdTRUE;
+#endif
 }
 
 static void countryOverrideAuthorizationBarrierUnlock(bool locked) {
@@ -2908,18 +2944,26 @@ static void tsl9InputServiceRoute(bool onBodyCanA, const Frame &cached,
 }
 
 static void tsl9InputServiceCanA() {
+#if !P4_ENABLE_NAG_SCROLL_ASSIST && !P4_ENABLE_NAG_TSL9
+  return;
+#else
   if (continuousApOwnsInputRoute(ContApRoute::BodyA)) return;
   if (!activeProfileTsl9InputOnBodyCanA()) return;
   tsl9InputServiceRoute(true, tsl9InputCanATemplate, tsl9InputCanATemplateValid,
       tsl9InputCanATemplateMs, tsl9InputSendCanA);
+#endif
 }
 
 static void tsl9InputServiceCanB() {
+#if !P4_ENABLE_NAG_SCROLL_ASSIST && !P4_ENABLE_NAG_TSL9
+  return;
+#else
   if (continuousApOwnsInputRoute(ContApRoute::ChassisB)) return;
   if (activeProfileTsl9InputOnBodyCanA() ||
       !activeProfileTsl9InputSupported()) return;
   tsl9InputServiceRoute(false, tsl9InputCanBTemplate, tsl9InputCanBTemplateValid,
       tsl9InputCanBTemplateMs, tsl9InputSendCanB);
+#endif
 }
 
 static bool tsl9InputQuiesceForConfig() {
@@ -3165,23 +3209,25 @@ static void blinkATxTick() {
 // explicit LAB overlay below, gated to fresh AUTOSTEER state 3.
 
 
+static constexpr uint32_t DAS_STATUS_FRESH_TIMEOUT_MS = 1000u;
+
 static void nagApGateSnapshot(bool &validOut, bool &activeOut) {
+    const uint32_t now = (uint32_t)millis();
     portENTER_CRITICAL(&stateMux);
-    validOut = dasAutopilotStateValid;
-    activeOut = gateAPActive;
+    const bool fresh = dasAutopilotStateValid &&
+                       r79DmsTimestampFreshPure(now, lastDASStatusMillis, DAS_STATUS_FRESH_TIMEOUT_MS);
+    validOut = fresh;
+    activeOut = fresh && gateAPActive;
     portEXIT_CRITICAL(&stateMux);
 }
 
-// NAG transport gate: inject only while the active topology has a valid
-// latched DAS state saying AP is active. YL sources that state from Party CAN;
-// Standard Party+Chassis sources it from Chassis CAN B. No AP age timeout is used.
+// NAG transport gate: inject only while the active topology has a fresh
+// DAS_status frame saying AP is active. YL sources that state from Party CAN;
+// Standard Party+Chassis sources it from Chassis CAN B.
 static bool nagApInjectionGateOpen() {
-    bool ap, valid;
-    portENTER_CRITICAL(&stateMux);
-    ap = gateAPActive;
-    valid = dasAutopilotStateValid;
-    portEXIT_CRITICAL(&stateMux);
-    return valid && ap;
+    bool valid = false, active = false;
+    nagApGateSnapshot(valid, active);
+    return valid && active;
 }
 
 
@@ -3200,6 +3246,10 @@ static void handle280(const uint8_t *data) {
         gear118State = (int8_t)gs;
         gear118Raw = gear;
         gear118Ms = now ? now : 1u;
+    } else {
+        gear118State = -1;
+        gear118Raw = gear;
+        gear118Ms = 0u;
     }
 
     SummonV26CompatStatePure compat = {
@@ -3216,7 +3266,7 @@ static void handle280(const uint8_t *data) {
     refreshSummonDerivedStateLocked(now, countryBarrierLocked);
     portEXIT_CRITICAL(&stateMux);
     countryOverrideAuthorizationBarrierUnlock(countryBarrierLocked);
-    if (gs >= 0) r79DmsLaunchGuardObserveGear(true, gear);
+    r79DmsLaunchGuardObserveGear(gs >= 0, gear);
     pedalMapClearSessionOnParkTransition(prevGs, gs);
 }
 
@@ -3226,7 +3276,21 @@ static void handle390(const uint8_t *data) {
     const uint32_t now = (uint32_t)millis();
     const uint8_t gear = readVehicleGear(data);
     const int gs = gearState(gear);
+    const SummonRoutePure route = activeSummonRoute();
     if (gs < 0) {
+      const bool countryBarrierLocked = countryOverrideAuthorizationBarrierLock();
+      portENTER_CRITICAL(&stateMux);
+      const bool primary118AbsentOrStale =
+          gear118State < 0 || !r79DmsTimestampFreshPure(now, gear118Ms, SUMMON_GEAR_FRESH_MS);
+      if (primary118AbsentOrStale) {
+        gear186State = -1;
+        gear186Raw = gear;
+        gear186Ms = 0u;
+      }
+      portEXIT_CRITICAL(&stateMux);
+      countryOverrideAuthorizationBarrierUnlock(countryBarrierLocked);
+      if (route.valid && route.allow186Fallback && primary118AbsentOrStale)
+        r79DmsLaunchGuardObserveGear(false, gear);
       return;
     }
 
@@ -3242,7 +3306,6 @@ static void handle390(const uint8_t *data) {
 
     SummonV26CompatStatePure compat = {
         gateParked, gateSummoning, lastAca, sprSeen, last280Millis};
-    const SummonRoutePure route = activeSummonRoute();
     summonV26CompatApply186Pure(
         compat, (int8_t)gs, now, PARKED_TIMEOUT_MS,
         route.valid && route.allow186Fallback);
@@ -3289,14 +3352,22 @@ static void handle921(const uint8_t *data, uint8_t dlc) {
     dasAutoLaneChangeStateValid = alcValid;
     if (!ap) dasAlcLastActiveMs = 0;
     else if (nagAlcInProgressPure(alcValid, alcState)) dasAlcLastActiveMs = now ? now : 1u;
-    lastDASStatusMillis = now;
+    lastDASStatusMillis = now ? now : 1u;
     refreshSummonDerivedStateLocked(now, countryBarrierLocked);
     portEXIT_CRITICAL(&stateMux);
     // Cancel delayed/retry work and revoke the native pending priority slot
     // under the enqueue barrier, even when AP Control itself is bypassed.
     // The driver rejects old generations before loading hardware; a frame
     // already transmitting on the physical bus cannot be recalled.
-    if (wasAp && !ap && countryBarrierLocked) mux1CancelPendingLocked();
+    if (wasAp && !ap) {
+      if (countryBarrierLocked) {
+        mux1CancelPendingLocked();
+      } else if (canTxBarrierMutex &&
+                 xSemaphoreTake(canTxBarrierMutex, portMAX_DELAY) == pdTRUE) {
+        mux1CancelPendingLocked();
+        xSemaphoreGive(canTxBarrierMutex);
+      }
+    }
     countryOverrideAuthorizationBarrierUnlock(countryBarrierLocked);
 
     // Chassis and Party 0x399 share the bit42..45 Hands-On decoder. Sharing
@@ -4876,16 +4947,22 @@ static bool r79DmsWorkPendingSnapshot() {
   return pending;
 }
 
-static bool r79DmsOnlyTransmit(const twai_message_t &src) {
+static bool r79DmsOnlyTransmit(const twai_message_t &src, bool dmsActive) {
   if (src.data_length_code < 8u || readMuxID(src.data) != 1u ||
-      !r79DmsControlActive() || canTxAdministrativeHold || !twaiReady) return false;
+      !dmsActive || canTxAdministrativeHold || !twaiReady) return false;
   twai_message_t out = src;
   out.flags = 0;
   if (!getBit(out.data, R79LAB_ENABLE_CABIN_CAMERA_BIT)) return false;
   const esp_err_t err = mux1DisplayTransmit(&out, canTxEpochSnapshot(), CAN_TX_FRESH_VH, false,
       (uint32_t)millis(), true);
   portENTER_CRITICAL(&r79LabMux);
-  if (err == ESP_OK) r79DmsOnlyTxOk++; else r79DmsOnlyTxFail++;
+  if (err == ESP_OK) {
+    r79DmsOnlyTxOk++;
+    r79LabLastTxValid = true;
+    r79LabEffectiveCabinCamera = 0;
+  } else {
+    r79DmsOnlyTxFail++;
+  }
   portEXIT_CRITICAL(&r79LabMux);
   return true;  // This stock clone was claimed even when enqueue failed.
 }
@@ -4898,13 +4975,14 @@ static bool r79ProcessStockFrame(const twai_message_t &src, uint8_t mux,
 
   if (mux == 1u) {
     const bool r79WorkPending = r79DmsWorkPendingSnapshot();
+    const bool dmsActive = r79DmsControlActive();
     const R79DmsStockDispositionPure disposition =
         r79DmsStockDispositionPure(
-            true, r79DmsControlActive(), r79Claimed, r79WorkPending);
+            true, dmsActive, r79Claimed, r79WorkPending);
     if (disposition == R79_DMS_STOCK_DMS_ONLY_PURE) {
-      r79Claimed = r79DmsOnlyTransmit(src);
+      r79Claimed = r79DmsOnlyTransmit(src, dmsActive);
     } else if (disposition == R79_DMS_STOCK_NONE_PURE &&
-               r79DmsControlActive() && r79WorkPending) {
+               dmsActive && r79WorkPending) {
       portENTER_CRITICAL(&r79LabMux);
       r79DmsOnlyBlockedByR79++;
       portEXIT_CRITICAL(&r79LabMux);
@@ -5055,10 +5133,15 @@ static NagScrollStoredSnapshot nagScrollRuntimeSnapshot() {
 }
 static void nagScrollRuntimeRestore(const NagScrollStoredSnapshot &value) {
   portENTER_CRITICAL(&nagRightScrollMux);
+#if P4_ENABLE_NAG_SCROLL_ASSIST
   nagTorqueRightScrollEnabled = value.torqueEnabled;
+  nagTsl9RightPeriodicEnabled = value.tsl9Enabled;
+#else
+  nagTorqueRightScrollEnabled = false;
+  nagTsl9RightPeriodicEnabled = false;
+#endif
   nagTorqueRightScrollIntervalSeconds = apRightScrollIntervalSanitizePure(value.torqueInterval);
   nagTorqueRightScrollPattern = nagRightScrollPatternSanitize(value.torquePattern);
-  nagTsl9RightPeriodicEnabled = value.tsl9Enabled;
   nagTsl9RightPeriodicIntervalSeconds = apRightScrollIntervalSanitizePure(value.tsl9Interval);
   portEXIT_CRITICAL(&nagRightScrollMux);
 }
@@ -5466,12 +5549,19 @@ static void featureCfgLoad() {
 #endif
     apDriveProfileRegenRaw = apDriveRegenRawSelectablePure(persistedApRegen) ? persistedApRegen : AP_DRIVE_REGEN_REDUCED_RAW;
     portENTER_CRITICAL(&nagRightScrollMux);
+#if P4_ENABLE_NAG_SCROLL_ASSIST
     nagTorqueRightScrollEnabled = persistedRightScroll;
+    nagTsl9RightPeriodicEnabled = persistedTsl9Periodic;
+#else
+    (void)persistedRightScroll;
+    (void)persistedTsl9Periodic;
+    nagTorqueRightScrollEnabled = false;
+    nagTsl9RightPeriodicEnabled = false;
+#endif
     nagTorqueRightScrollIntervalSeconds =
         apRightScrollIntervalSanitizePure(persistedRightScrollInterval);
     nagTorqueRightScrollPattern =
         nagRightScrollPatternSanitize(persistedRightScrollPattern);
-    nagTsl9RightPeriodicEnabled = persistedTsl9Periodic;
     nagTsl9RightPeriodicIntervalSeconds =
         apRightScrollIntervalSanitizePure(persistedTsl9Interval);
     portEXIT_CRITICAL(&nagRightScrollMux);

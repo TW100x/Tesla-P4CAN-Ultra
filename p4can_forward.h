@@ -148,6 +148,7 @@ static inline bool getBit(const uint8_t *data, int bit);
 static inline void setBit(uint8_t *data, int bit, bool val);
 static const char* r79RuntimeStateName(uint8_t state);
 static const char* r79GearName(uint8_t raw);
+static void r79DmsLaunchGuardObserveSpeed(bool speedValid, uint16_t speedRaw);
 static void r79LabObserve3fdMux1(const uint8_t *data, uint8_t dlc);
 static void r79LabRecordTxResult(bool ok, const twai_message_t &out, uint8_t txKind);
 static inline uint8_t readVehicleGear(const uint8_t *data);

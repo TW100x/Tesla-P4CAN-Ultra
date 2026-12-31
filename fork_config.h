@@ -2,7 +2,7 @@
 // Local minimal fork profile for Model Y L (SOP11) + FSD 14.3.8.
 // Keeps ONLY:
 //   - DMS disable (0x3FD mux1 bit43 on VH / CAN 1)
-//   - Nag Killer (0x370 / TSL9 0x399 & 0x3C2 on PARTY / CAN 3)
+//   - Nag Killer torque mode (0x370 ONLY on PARTY / CAN 3; TSL9 0x399 & scroll 0x3C2 disabled)
 //   - Read-only vehicle telemetry & diagnostics (speed/gear/torque/AP,
 //     battery health, thermal read-only view, OLED HUD & 0-100 timer,
 //     CAN inspector, research/driver-monitor capture, USB logger, board diag)
@@ -12,6 +12,12 @@
 
 #ifndef P4_FORK_STRICT_TX_ALLOWLIST
 #define P4_FORK_STRICT_TX_ALLOWLIST  1
+#endif
+#ifndef P4_ENABLE_NAG_TSL9
+#define P4_ENABLE_NAG_TSL9           0
+#endif
+#ifndef P4_ENABLE_NAG_SCROLL_ASSIST
+#define P4_ENABLE_NAG_SCROLL_ASSIST  0
 #endif
 
 // DMS Park-start launch guard (prevents breaking FSD 14.3.8 "Start FSD from Park"):

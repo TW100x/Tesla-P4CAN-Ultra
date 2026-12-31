@@ -3667,7 +3667,9 @@ static void httpDriverMonitorStats() {
 }
 
 static void httpDriverMonitorStart() {
+#if !P4_FORK_STRICT_TX_ALLOWLIST
   if (!httpRequireLab()) return;
+#endif
   const uint8_t slot = server.hasArg("slot") ? driverMonitorParseSlot(server.arg("slot")) : DRIVER_MONITOR_LABEL_NONE;
   if (slot >= DRIVER_MONITOR_LABEL_COUNT) {
     server.send(400, "application/json", "{\"ok\":false,\"error\":\"slot must be A-F\"}");
@@ -3678,13 +3680,17 @@ static void httpDriverMonitorStart() {
 }
 
 static void httpDriverMonitorReset() {
+#if !P4_FORK_STRICT_TX_ALLOWLIST
   if (!httpRequireLab()) return;
+#endif
   driverMonitorCaptureReset();
   server.send(200, "application/json", driverMonitorCaptureStatsToJson());
 }
 
 static void httpDriverMonitorCsv() {
+#if !P4_FORK_STRICT_TX_ALLOWLIST
   if (!httpRequireLab()) return;
+#endif
 
   uint16_t count = 0;
   if (!driverMonitorCaptureBeginExport(&count)) {
@@ -4054,6 +4060,10 @@ static void httpProfileSelect() {
 }
 
 static void httpFeatureLab() {
+#if P4_FORK_STRICT_TX_ALLOWLIST
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}");
+  return;
+#else
   bool enabled;
   if (!httpBoolArg("enabled", enabled)) {
     server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid enabled\"}");
@@ -4080,6 +4090,7 @@ static void httpFeatureLab() {
     driverWindowLabResetRuntime();
   }
   server.send(200, "application/json", v3FeaturePolicyJson());
+#endif
 }
 
 
@@ -4443,6 +4454,10 @@ static bool resetNvsKeepBleRecoverIfNeeded() {
 }
 
 static void httpResetNvsPreserveS3xyBle() {
+#if !P4_ENABLE_S3XY_BLE
+  server.send(403, "application/json", "{\"ok\":false,\"error\":\"disabled-by-fork\"}");
+  return;
+#else
   if (!prepareCanForMaintenance()) {
     server.send(503, "application/json", "{\"ok\":false,\"error\":\"CAN stop not confirmed; retry reboot\"}");
     return;
@@ -4466,6 +4481,7 @@ static void httpResetNvsPreserveS3xyBle() {
   }
   delay(300);
   restartP4CanSafely();
+#endif
 }
 
 static void httpResetFirmwareSettings() {
@@ -4648,9 +4664,21 @@ static void httpNagUpdate() {
   const bool previousTsl9RightPeriodicEnabled = tsl9RightPeriodicEnabled;
   const uint16_t previousTsl9RightPeriodicInterval = tsl9RightPeriodicInterval;
   nagCfgApplyActiveProfilePolicy(nc, false);
-  if (server.hasArg("ignoreApState") && !httpBoolArg("ignoreApState", nc.ignoreApState)) {
-    server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid ignoreApState\"}");
-    return;
+  if (server.hasArg("ignoreApState")) {
+    bool reqIgnoreAp = false;
+    if (!httpBoolArg("ignoreApState", reqIgnoreAp)) {
+      server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid ignoreApState\"}");
+      return;
+    }
+#if P4_FORK_STRICT_TX_ALLOWLIST
+    if (reqIgnoreAp) {
+      server.send(403, "application/json", "{\"ok\":false,\"error\":\"ignoreApState-disabled-by-fork\"}");
+      return;
+    }
+    nc.ignoreApState = false;
+#else
+    nc.ignoreApState = reqIgnoreAp;
+#endif
   }
   if (server.hasArg("enabled"))
     nc.enabled = (server.arg("enabled") == "1");
@@ -4699,7 +4727,16 @@ static void httpNagUpdate() {
       server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid torqueRightScrollEnabled\"}");
       return;
     }
-    torqueRightScrollEnabled = httpBoolValue(raw, HttpBoolPolicy::LegacyOneTrue);
+    const bool reqScroll = httpBoolValue(raw, HttpBoolPolicy::LegacyOneTrue);
+#if !P4_ENABLE_NAG_SCROLL_ASSIST
+    if (reqScroll) {
+      server.send(403, "application/json", "{\"ok\":false,\"error\":\"scroll-assist-disabled-by-fork\"}");
+      return;
+    }
+    torqueRightScrollEnabled = false;
+#else
+    torqueRightScrollEnabled = reqScroll;
+#endif
   }
   if (server.hasArg("torqueRightScrollIntervalSeconds")) {
     uint16_t value;
@@ -4726,7 +4763,16 @@ static void httpNagUpdate() {
       server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid tsl9RightPeriodicEnabled\"}");
       return;
     }
-    tsl9RightPeriodicEnabled = httpBoolValue(raw, HttpBoolPolicy::LegacyOneTrue);
+    const bool reqPeriodic = httpBoolValue(raw, HttpBoolPolicy::LegacyOneTrue);
+#if !P4_ENABLE_NAG_SCROLL_ASSIST
+    if (reqPeriodic) {
+      server.send(403, "application/json", "{\"ok\":false,\"error\":\"scroll-assist-disabled-by-fork\"}");
+      return;
+    }
+    tsl9RightPeriodicEnabled = false;
+#else
+    tsl9RightPeriodicEnabled = reqPeriodic;
+#endif
   }
   if (server.hasArg("tsl9RightPeriodicIntervalSeconds")) {
     uint16_t value;
@@ -4766,8 +4812,11 @@ static void httpNagUpdate() {
     char* endptr;
     long val = strtol(server.arg("targetId").c_str(), &endptr, 0);
 #if P4_FORK_STRICT_TX_ALLOWLIST
-    if (*endptr == '\0' && (val == 0x370L || val == 0x372L))
-      nc.targetId = (uint16_t)val;
+    if (*endptr != '\0' || val != 0x370L) {
+      server.send(400, "application/json", "{\"ok\":false,\"error\":\"targetId-must-be-0x370\"}");
+      return;
+    }
+    nc.targetId = 0x370u;
 #else
     if (*endptr == '\0' && val > 0 && val <= 0x7FF)
       nc.targetId = (uint16_t)val;
@@ -4788,14 +4837,30 @@ static void httpNagUpdate() {
   if (server.hasArg("apStateId")) {
     char* endptr;
     long val = strtol(server.arg("apStateId").c_str(), &endptr, 0);
+#if P4_FORK_STRICT_TX_ALLOWLIST
+    if (*endptr != '\0' || val != 0x399L) {
+      server.send(400, "application/json", "{\"ok\":false,\"error\":\"apStateId-must-be-0x399\"}");
+      return;
+    }
+    nc.apStateId = 0x399u;
+#else
     if (*endptr == '\0' && val > 0 && val <= 0x7FF)
       nc.apStateId = (uint16_t)val;
+#endif
   }
   if (server.hasArg("steeringId")) {
     char* endptr;
     long val = strtol(server.arg("steeringId").c_str(), &endptr, 0);
+#if P4_FORK_STRICT_TX_ALLOWLIST
+    if (*endptr != '\0' || val != 0x129L) {
+      server.send(400, "application/json", "{\"ok\":false,\"error\":\"steeringId-must-be-0x129\"}");
+      return;
+    }
+    nc.steeringId = 0x129u;
+#else
     if (*endptr == '\0' && val > 0 && val <= 0x7FF)
       nc.steeringId = (uint16_t)val;
+#endif
   }
   if (server.hasArg("count")) {
     uint8_t n = (uint8_t)server.arg("count").toInt();

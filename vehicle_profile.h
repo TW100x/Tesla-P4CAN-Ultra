@@ -86,8 +86,13 @@ static inline bool vehicleProfileCanBIsChassis(uint8_t id, uint8_t topology) {
 }
 
 static inline bool vehicleProfileTsl9InputSupported(uint8_t id, uint8_t topology) {
+#if !P4_ENABLE_NAG_SCROLL_ASSIST
+  (void)id; (void)topology;
+  return false;
+#else
   return vehicleProfileTopologyValid(id, topology) &&
          (id == VEHICLE_MODEL_YL || vehicleProfileCanBIsChassis(id, topology));
+#endif
 }
 
 // Standard Body+Chassis profiles use the Body CAN scroll control. Model YL
@@ -109,8 +114,13 @@ static inline bool vehicleProfileIsaSuppressionSupported(uint8_t id,
 }
 
 static inline bool vehicleProfileNagTsl9Supported(uint8_t id, uint8_t topology) {
+#if !P4_ENABLE_NAG_TSL9
+  (void)id; (void)topology;
+  return false;
+#else
   if (!vehicleProfileTopologyValid(id, topology)) return false;
   return id == VEHICLE_MODEL_YL || vehicleProfileCanAIsBody(id, topology);
+#endif
 }
 
 // Only pre-refresh Legacy 3/Y uses the gateway-translated DAS_status 0x39B

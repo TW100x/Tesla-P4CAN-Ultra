@@ -1186,9 +1186,16 @@ static void nagCfgDefaultsModeH(NagConfig& c) {
 
 static void nagCfgClampAll(NagConfig& c) {
 #if P4_FORK_STRICT_TX_ALLOWLIST
-  if (c.targetId != 0x370u && c.targetId != 0x372u) c.targetId = 0x370u;
+  c.targetId      = 0x370u;
+  c.apStateId     = 0x399u;
+  c.steeringId    = 0x129u;
+  c.ignoreApState = false;
 #endif
+#if !P4_ENABLE_NAG_TSL9
+  c.method = NAG_METHOD_TORQUE_PURE;
+#else
   c.method = nagMethodSanitizePure(c.method);
+#endif
   c.tsl9Sequence = tsl9SequenceSanitizePure(c.tsl9Sequence);
   c.tsl9DowngradeWindow =
       tsl9DowngradeWindowSanitizePure(c.tsl9DowngradeWindow);
@@ -1345,6 +1352,7 @@ static void nagCfgLoad() {
     nagCfgDefaultsModeH(nagCfg);
     nagCfg.enabled = savedEnabled;
     nagCfg.ignoreApState = savedIgnoreApState;
+    nagCfgClampAll(nagCfg);
     nagCfgApplyActiveProfilePolicy(nagCfg, true);
     nagHumanRuntimeLoadDefaults();
     nagRxSelectorsRefreshFromConfig();
@@ -1498,9 +1506,9 @@ static bool nagDecideInjection(uint8_t dlc,
     tIdx = 0; hoSeq = 0; lastChangeMs = now; prevMode = mode;
     if (mode == MODE_B) nagModeBPhaseStartMs = now;
     if (mode == MODE_C) {
+      const uint16_t seedCandidate = (uint16_t)(esp_random() & 0xFFFFu);
       portENTER_CRITICAL(&nagCtxMux);
-      nagCtx.walkSeed = (uint16_t)(esp_random() & 0xFFFFu);
-      if (nagCtx.walkSeed == 0) nagCtx.walkSeed = 0xACE1u;
+      nagCtx.walkSeed = seedCandidate ? seedCandidate : 0xACE1u;
       nagCtx.modeCRaw = 0x8A7;
       portEXIT_CRITICAL(&nagCtxMux);
     }
@@ -1607,15 +1615,13 @@ static void nagUpdateApState(const uint8_t* data, uint8_t dlc) {
 static void nagUpdateVehicleSpeed(const uint8_t* data, uint8_t dlc) {
   uint16_t raw = 0;
   const bool valid = nagDecodePartySpeedRawPure(data, dlc, raw);
-  const unsigned long now = millis();
-  const bool locked = canTxBarrierMutex &&
-      xSemaphoreTake(canTxBarrierMutex, portMAX_DELAY) == pdTRUE;
+  const uint32_t now = (uint32_t)millis();
   portENTER_CRITICAL(&nagCtxMux);
   nagCtx.vehicleSpeedValid = valid;
   if (valid) nagCtx.vehicleSpeedRaw = raw;
   nagCtx.lastVehicleSpeedMs = now ? now : 1u;
   portEXIT_CRITICAL(&nagCtxMux);
-  if (locked) xSemaphoreGive(canTxBarrierMutex);
+  r79DmsLaunchGuardObserveSpeed(valid, raw);
 }
 
 static void nagUpdateSteering(const uint8_t* data, uint8_t dlc) {
@@ -1729,6 +1735,10 @@ static Tsl9DasTransformResultPure nagTsl9TransformStock(
 }
 
 static bool nagProcessTsl9NativeA(const struct CanFrame& rxf) {
+#if !P4_ENABLE_NAG_TSL9 && !P4_ENABLE_ISA_SUPPRESSION
+  (void)rxf;
+  return false;
+#else
   const bool yl399Route = activeProfileIsYl();
   const bool legacyBody39BRoute = nagTsl9Body39BSelected();
   const bool handsOnRoute = activeProfileNagTsl9Supported() &&
@@ -1764,11 +1774,16 @@ static bool nagProcessTsl9NativeA(const struct CanFrame& rxf) {
   nagTsl9RecordTx(ok, nowMs, (uint8_t)((out.data[5] >> 2) & 0x0Fu),
                   result.handsOnModified, result.isaModified);
   return ok;
+#endif
 }
 
 // Standard profiles receive DAS_status 0x399 on Chassis CAN B. This transport
 // is available with either Body+Chassis or Party+Chassis wiring.
 static bool nagProcessTsl9Twai399(const twai_message_t &src) {
+#if !P4_ENABLE_NAG_TSL9 && !P4_ENABLE_ISA_SUPPRESSION
+  (void)src;
+  return false;
+#else
   const bool handsOnRoute = nagTsl9Chassis399Selected();
   const bool isaRoute = activeCanBIsChassis() &&
       activeProfileIsaSuppressionSupported();
@@ -1795,6 +1810,7 @@ static bool nagProcessTsl9Twai399(const twai_message_t &src) {
   nagTsl9RecordTx(ok, nowMs, (uint8_t)((out.data[5] >> 2) & 0x0Fu),
                   result.handsOnModified, result.isaModified);
   return ok;
+#endif
 }
 
 // ── Nag process frame from TWAI ──
@@ -1852,8 +1868,8 @@ static void nagProcessNativeAFrame(const struct CanFrame& rxf) {
 
   if (id != targetId) return;
 #if P4_FORK_STRICT_TX_ALLOWLIST
-  // Never allow Torque NAG to overwrite DAS_status (0x399) or UI_autopilotControl (0x3FD).
-  if (id != 0x370u && id != 0x372u) return;
+  // Never allow Torque NAG to target anything except EPAS 0x370.
+  if (id != 0x370u) return;
 #endif
 
   bool en, ignoreApState;
@@ -2047,9 +2063,7 @@ static void nagProcessNativeAFrame(const struct CanFrame& rxf) {
       }
       txf.data[6] = (txf.data[6] & 0xF0) |
                     (((txf.data[6] & 0x0F) + counterStep) & 0x0F);
-      uint16_t s = txf.data[0] + txf.data[1] + txf.data[2] + txf.data[3]
-                 + txf.data[4] + txf.data[5] + txf.data[6];
-      txf.data[7] = (uint8_t)((s + 0x73) & 0xFF);
+      txf.data[7] = teslaAdditiveChecksumPure((uint16_t)id, txf.data);
 
       unsigned long t0 = micros();
       esp_err_t err = ESP_OK;

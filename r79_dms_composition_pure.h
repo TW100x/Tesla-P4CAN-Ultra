@@ -40,6 +40,7 @@ enum R79DmsGuardReasonPure : uint8_t {
   R79_DMS_GUARD_WAIT_SPEED_PURE = 2,
   R79_DMS_GUARD_WAIT_DELAY_PURE = 3,
   R79_DMS_GUARD_ACTIVE_PURE = 4,
+  R79_DMS_GUARD_WAIT_BUS_PURE = 5,
 };
 
 struct R79DmsLaunchGuardStatePure {
@@ -61,13 +62,18 @@ static inline const char *r79DmsGuardReasonNamePure(uint8_t reason) {
     case R79_DMS_GUARD_WAIT_SPEED_PURE: return "WAIT_SPEED";
     case R79_DMS_GUARD_WAIT_DELAY_PURE: return "WAIT_DELAY";
     case R79_DMS_GUARD_ACTIVE_PURE: return "ACTIVE";
+    case R79_DMS_GUARD_WAIT_BUS_PURE: return "WAIT_BUS";
     default: return "OFF";
   }
 }
 
+static constexpr uint32_t R79_DMS_MAX_REVERSE_SKEW_MS_PURE = 50u;
+
 static inline uint32_t r79DmsElapsedClampedPure(uint32_t nowMs, uint32_t sinceMs) {
-  const int32_t diff = (int32_t)(nowMs - sinceMs);
-  return diff > 0 ? (uint32_t)diff : 0u;
+  const uint32_t delta = nowMs - sinceMs;
+  if (delta <= 0x7FFFFFFFu) return delta;
+  const uint32_t reverseSkew = sinceMs - nowMs;
+  return reverseSkew <= R79_DMS_MAX_REVERSE_SKEW_MS_PURE ? 0u : delta;
 }
 
 static inline bool r79DmsTimestampFreshPure(
@@ -94,6 +100,17 @@ static inline void r79DmsLaunchGuardObserveGearPure(
     uint8_t driveGearValue = 4u) {
   if (!gearValid || gearRaw != driveGearValue) {
     r79DmsLaunchGuardResetPure(state);
+  }
+}
+
+static inline void r79DmsLaunchGuardObserveSpeedPure(
+    R79DmsLaunchGuardStatePure &state, bool requireSpeed,
+    bool speedValid, int32_t speedKphX100,
+    int32_t minSpeedKphX100 = R79_DMS_LAUNCH_MIN_SPEED_KPH_X100_PURE) {
+  if (!state.launchedInDrive && requireSpeed &&
+      (!speedValid || speedKphX100 <= minSpeedKphX100)) {
+    state.movingInDrive = false;
+    state.movingStartedMs = 0u;
   }
 }
 
@@ -142,7 +159,7 @@ static inline R79DmsLaunchGuardDecisionPure r79DmsLaunchGuardStepPure(
 
   if (!state.movingInDrive) {
     state.movingInDrive = true;
-    state.movingStartedMs = nowMs;
+    state.movingStartedMs = nowMs ? nowMs : 1u;
   }
 
   const uint32_t elapsedMs = r79DmsElapsedClampedPure(nowMs, state.movingStartedMs);

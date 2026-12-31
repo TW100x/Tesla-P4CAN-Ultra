@@ -4,11 +4,15 @@
 #include <cstring>
 
 #include "r79_dms_composition_pure.h"
+#include "p4_can_mode_pure.h"
+#include "tesla_can_fields_pure.h"
 
+static constexpr uint8_t GEAR_INVALID = 0u;
 static constexpr uint8_t GEAR_P = 1u;
 static constexpr uint8_t GEAR_R = 2u;
 static constexpr uint8_t GEAR_N = 3u;
 static constexpr uint8_t GEAR_D = 4u;
+static constexpr uint8_t GEAR_SNA = 7u;
 
 static void testParkWaitDoesNotBurnLaunchTimer() {
   R79DmsLaunchGuardStatePure s = {};
@@ -208,12 +212,13 @@ static void testDisablePathsProfilesWraparoundAndOverlays() {
       s, true, true, true, true, true, GEAR_D, true, true, 1000, t0 + 3000u);
   assert(d.allowed && d.reason == R79_DMS_GUARD_ACTIVE_PURE);
 
-  // Reason name mappings (all 5 enum values + unknown default)
+  // Reason name mappings (all 6 enum values + unknown default)
   assert(std::strcmp(r79DmsGuardReasonNamePure(R79_DMS_GUARD_OFF_PURE), "OFF") == 0);
   assert(std::strcmp(r79DmsGuardReasonNamePure(R79_DMS_GUARD_WAIT_GEAR_D_PURE), "WAIT_GEAR_D") == 0);
   assert(std::strcmp(r79DmsGuardReasonNamePure(R79_DMS_GUARD_WAIT_SPEED_PURE), "WAIT_SPEED") == 0);
   assert(std::strcmp(r79DmsGuardReasonNamePure(R79_DMS_GUARD_WAIT_DELAY_PURE), "WAIT_DELAY") == 0);
   assert(std::strcmp(r79DmsGuardReasonNamePure(R79_DMS_GUARD_ACTIVE_PURE), "ACTIVE") == 0);
+  assert(std::strcmp(r79DmsGuardReasonNamePure(R79_DMS_GUARD_WAIT_BUS_PURE), "WAIT_BUS") == 0);
   assert(std::strcmp(r79DmsGuardReasonNamePure(99u), "OFF") == 0);
 
   // Stock disposition matrix
@@ -234,10 +239,118 @@ static void testDisablePathsProfilesWraparoundAndOverlays() {
   assert(withBit47[5] == 0x80 && withBit47[2] == 0x06);  // bit43 cleared, bit47/18/19 untouched
 }
 
+static void testHalfRangeTimestampStaleness() {
+  const uint32_t stampMs = 1000u;
+  // Half-range (24.855 days) and near-full-range (49.7 days) MUST be stale, NOT 0 ms!
+  assert(!r79DmsTimestampFreshPure(stampMs + 0x80000000u, stampMs, 3000u));
+  assert(!r79DmsTimestampFreshPure(stampMs + 0xFFFF0000u, stampMs, 3000u));
+  // Minor cross-core reverse skew (<= 50 ms) clamps to 0 ms (fresh)
+  assert(r79DmsTimestampFreshPure(1000u, 1020u, 3000u));
+  assert(r79DmsTimestampFreshPure(1000u, 1050u, 3000u));
+  // Reverse skew > 50 ms (100 ms) is NOT clamped to 0 ms -> stale
+  assert(!r79DmsTimestampFreshPure(1000u, 1100u, 3000u));
+}
+
+static void testZeroMillisWraparoundStart() {
+  R79DmsLaunchGuardStatePure s = {};
+  auto d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, true, GEAR_D, true, true, 500, 0u);
+  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DELAY_PURE);
+  assert(s.movingInDrive && s.movingStartedMs == 1u);
+
+  d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, true, GEAR_D, true, true, 500, 2999u);
+  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DELAY_PURE);
+
+  d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, true, GEAR_D, true, true, 500, 3001u);
+  assert(d.allowed && d.reason == R79_DMS_GUARD_ACTIVE_PURE && s.launchedInDrive);
+}
+
+static void testSub300msSpeedDipObserverResetsTimer() {
+  R79DmsLaunchGuardStatePure s = {};
+  auto d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, true, GEAR_D, true, true, 500, 1000u);
+  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DELAY_PURE);
+  assert(s.movingInDrive && s.movingStartedMs == 1000u);
+
+  // Brief tap brake at 2.00 km/h (<= 200 threshold) between 0x3FD frames resets timer
+  r79DmsLaunchGuardObserveSpeedPure(s, true, true, 200);
+  assert(!s.movingInDrive && s.movingStartedMs == 0u);
+
+  // Speed recovers before 3s from t=1000 -> MUST restart full 3000ms timer, never latch early!
+  d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, true, GEAR_D, true, true, 500, 4100u);
+  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DELAY_PURE && d.remainingDelayMs == 3000u);
+
+  // Invalid speed also resets pre-latch timer
+  r79DmsLaunchGuardObserveSpeedPure(s, true, false, 800);
+  assert(!s.movingInDrive && s.movingStartedMs == 0u);
+}
+
+static void testPostLatchSpeedDipDoesNotDisarm() {
+  R79DmsLaunchGuardStatePure s = {};
+  (void)r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, true, GEAR_D, true, true, 500, 1000u);
+  auto d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, true, GEAR_D, true, true, 500, 4000u);
+  assert(d.allowed && s.launchedInDrive);
+
+  r79DmsLaunchGuardObserveSpeedPure(s, true, true, 0);
+  assert(s.launchedInDrive);
+  r79DmsLaunchGuardObserveSpeedPure(s, true, false, 0);
+  assert(s.launchedInDrive);
+}
+
+static void testGearInvalidAndSnaDisarm() {
+  R79DmsLaunchGuardStatePure s = {};
+  auto latch = [&]() {
+    r79DmsLaunchGuardResetPure(s);
+    (void)r79DmsLaunchGuardStepPure(
+        s, true, true, true, true, true, GEAR_D, true, true, 500, 1000u);
+    auto d = r79DmsLaunchGuardStepPure(
+        s, true, true, true, true, true, GEAR_D, true, true, 500, 4000u);
+    assert(d.allowed && s.launchedInDrive);
+  };
+
+  latch();
+  r79DmsLaunchGuardObserveGearPure(s, true, GEAR_SNA);
+  assert(!s.launchedInDrive && !s.movingInDrive);
+
+  latch();
+  r79DmsLaunchGuardObserveGearPure(s, true, GEAR_INVALID);
+  assert(!s.launchedInDrive && !s.movingInDrive);
+
+  latch();
+  r79DmsLaunchGuardObserveGearPure(s, false, GEAR_D);
+  assert(!s.launchedInDrive && !s.movingInDrive);
+}
+
+static void testYlCan2ReceiveOnlyAndTorqueChecksum() {
+  // Model Y L physical CAN 2 (index 1 = BODY) is ALWAYS receive-only!
+  assert(p4CanReceiveOnlyPure(true, 1u, false) == true);
+  assert(p4CanReceiveOnlyPure(true, 0u, false) == false);
+  assert(p4CanReceiveOnlyPure(true, 2u, false) == false);
+
+  // 0x370 additive checksum equals (sum(byte0..6) + 0x73) & 0xFF
+  // and 0x372 equals (sum(byte0..6) + 0x75) & 0xFF
+  const uint8_t frame[8] = {0x12, 0x34, 0x08, 0x02, 0x40, 0x00, 0x05, 0x00};
+  const uint16_t s7 = (uint16_t)(frame[0] + frame[1] + frame[2] + frame[3] +
+                                 frame[4] + frame[5] + frame[6]);
+  assert(teslaAdditiveChecksumPure(0x370u, frame) == (uint8_t)((s7 + 0x73u) & 0xFFu));
+  assert(teslaAdditiveChecksumPure(0x372u, frame) == (uint8_t)((s7 + 0x75u) & 0xFFu));
+}
+
 int main() {
   testParkWaitDoesNotBurnLaunchTimer();
   testReverseOutThreePointTurnAndAutopark();
   testDisablePathsProfilesWraparoundAndOverlays();
-  std::puts("PASS: test_dms_launch_guard_pure (all C1 skew/peek, D-only, 3s timer, fail-closed, wraparound, overlay cases)");
+  testHalfRangeTimestampStaleness();
+  testZeroMillisWraparoundStart();
+  testSub300msSpeedDipObserverResetsTimer();
+  testPostLatchSpeedDipDoesNotDisarm();
+  testGearInvalidAndSnaDisarm();
+  testYlCan2ReceiveOnlyAndTorqueChecksum();
+  std::puts("PASS: test_dms_launch_guard_pure (all C-01..T-01 safety, half-range wrap, speed-dip, SNA/INVALID gear, CAN2-RO, checksum cases)");
   return 0;
 }

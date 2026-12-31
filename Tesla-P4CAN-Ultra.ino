@@ -80,7 +80,7 @@
 #include "text_format_arduino.h"
 #include "json_writer_arduino.h"
 
-#define FW_VERSION "v3.48.9-YL-FSD.2"
+#define FW_VERSION "v3.48.9-YL-FSD.3"
 
 #include "continuous_ap_fsm_pure.h"
 #include "p4can_core_state.h"
@@ -334,13 +334,8 @@ void setup() {
   nvsSchemaFinalize();
   canBusOffPersistenceLoad();
   preheatMenuLoad();
-  if (labMenuEnabled) {
-    researchCaptureInit();
-    driverMonitorCaptureInit();
-  } else {
-    P4CAN_SERIAL_PRINTLN("CAN Research Capture: LAB OFF · resources not allocated");
-    P4CAN_SERIAL_PRINTLN("Driver Monitoring Capture: LAB OFF · resources not allocated");
-  }
+  researchCaptureInit();
+  driverMonitorCaptureInit();
 
   P4CAN_SERIAL_PRINTF("Nag mode=%u id=0x%03X torqueCount=%u enabled=%u\n",
     nagCfg.mode, nagCfg.targetId, nagCfg.torqueCount, nagCfg.enabled);
