@@ -277,7 +277,11 @@ static String nagCfgToJson() {
 
 static String nagStatsToJson() {
   NagContext c;
-  portENTER_CRITICAL(&nagCtxMux); c = nagCtx; portEXIT_CRITICAL(&nagCtxMux);
+  NagSteeringGuardStatePure sg;
+  portENTER_CRITICAL(&nagCtxMux);
+  c = nagCtx;
+  sg = nagSteerGuard;
+  portEXIT_CRITICAL(&nagCtxMux);
   bool apValid, apActive;
   uint8_t apState4;
   uint32_t dasLast;
@@ -288,14 +292,14 @@ static String nagStatsToJson() {
   dasLast = lastDASStatusMillis;
   portEXIT_CRITICAL(&stateMux);
 
-  uint32_t txOk, txFail, skDisabled, skBoot, skWarmup, skSelf, skHo, skInvalid, skInactive, skDecision, skStopped, skSpeedStale, stopCarrierTxOk;
+  uint32_t txOk, txFail, skDisabled, skBoot, skWarmup, skSelf, skHo, skInvalid, skInactive, skDecision, skStopped, skSpeedStale, skLaneChange, skActiveSteer, stopCarrierTxOk;
   uint32_t bMutex, bNativeA, bEpoch, bFresh, bInvalid, sendErr, lastTx, maxGap, sessStart, sessTx;
   uint8_t lastSkip, lastBlock;
   uint32_t lastSkipMs, lastBlockMs;
   portENTER_CRITICAL(&nagDiagMux);
   txOk=nagTxOk; txFail=nagTxFail;
   skDisabled=nagSkipDisabled; skBoot=nagSkipBootDelay; skWarmup=nagSkipWarmup; skSelf=nagSkipSelfFrame;
-  skHo=nagSkipHandsOn; skInvalid=nagSkipApInvalid; skInactive=nagSkipApInactive; skDecision=nagSkipDecision; skStopped=nagSkipStopped; skSpeedStale=nagSkipSpeedStale; stopCarrierTxOk=nagStopCarrierTxOk;
+  skHo=nagSkipHandsOn; skInvalid=nagSkipApInvalid; skInactive=nagSkipApInactive; skDecision=nagSkipDecision; skStopped=nagSkipStopped; skSpeedStale=nagSkipSpeedStale; skLaneChange=nagSkipLaneChange; skActiveSteer=nagSkipActiveSteer; stopCarrierTxOk=nagStopCarrierTxOk;
   bMutex=nagBlockMutex; bNativeA=nagBlockNativeANotReady; bEpoch=nagBlockEpoch; bFresh=nagBlockFreshMask;
   bInvalid=nagBlockInvalidMsg; sendErr=nagSendError;
   lastTx=nagLastTxOkMs; maxGap=nagMaxTxGapMs; sessStart=nagSessionStartMs; sessTx=nagSessionTxOk;
@@ -359,7 +363,7 @@ static String nagStatsToJson() {
   const int16_t humanOutputCenti = (int16_t)humanOutputRaw - 2050;
 
   String s;
-  s.reserve(1750);
+  s.reserve(2100);
   JsonWriterArduino jw(s);
   jw.u32("method", nagMethodNow);
   jw.string("methodName", nagMethodNamePure(nagMethodNow));
@@ -462,6 +466,14 @@ static String nagStatsToJson() {
   jw.u32("skipDecision", skDecision);
   jw.u32("skipStopped", skStopped);
   jw.u32("skipSpeedStale", skSpeedStale);
+  jw.u32("skipLaneChange", skLaneChange);
+  jw.u32("skipActiveSteer", skActiveSteer);
+  jw.boolean("steerGuardActive", sg.holdActive);
+  jw.u32("steerGuardMask", (uint32_t)sg.lastTriggerMask);
+  jw.boolean("epasSasValid", sg.lastSasValid);
+  jw.fixed("epasSasDeg", (int32_t)sg.lastSasDeciDeg, 1u);
+  jw.fixed("epasSasRateDps", (int32_t)sg.lastRateDeciDps, 1u);
+  jw.u32("epasEacStatus", (uint32_t)sg.lastEacStatus);
   jw.u32("blockMutex", bMutex);
   jw.u32("blockNativeANotReady", bNativeA);
   jw.u32("blockEpoch", bEpoch);
@@ -4955,7 +4967,7 @@ static void httpNagReset() {
   nagRxFrames = nagEchoCount = nativeATxOk = nativeATxFail = 0;
   portENTER_CRITICAL(&nagDiagMux);
   nagTxOk=nagTxFail=0; nagSkipDisabled=nagSkipBootDelay=nagSkipWarmup=nagSkipSelfFrame=0;
-  nagSkipHandsOn=nagSkipApInvalid=nagSkipApInactive=nagSkipDecision=nagSkipStopped=nagSkipSpeedStale=nagStopCarrierTxOk=0;
+  nagSkipHandsOn=nagSkipApInvalid=nagSkipApInactive=nagSkipDecision=nagSkipStopped=nagSkipSpeedStale=nagSkipLaneChange=nagSkipActiveSteer=nagStopCarrierTxOk=0;
   nagBlockMutex=nagBlockNativeANotReady=nagBlockEpoch=nagBlockFreshMask=nagBlockInvalidMsg=nagSendError=0;
   nagLastTxOkMs=nagMaxTxGapMs=nagSessionTxOk=0; nagSessionStartMs=0;
   nagLastSkipReason=NAG_SKIP_NONE; nagLastSkipMs=0; nagLastTxBlockReason=NATIVE_A_TX_OK; nagLastTxBlockMs=0;
@@ -7346,7 +7358,7 @@ static bool resetRuntimeStats() {
   nagEchoLatUs = 0;
   portENTER_CRITICAL(&nagDiagMux);
   nagTxOk=nagTxFail=0; nagSkipDisabled=nagSkipBootDelay=nagSkipWarmup=nagSkipSelfFrame=0;
-  nagSkipHandsOn=nagSkipApInvalid=nagSkipApInactive=nagSkipDecision=nagSkipStopped=nagSkipSpeedStale=nagStopCarrierTxOk=0;
+  nagSkipHandsOn=nagSkipApInvalid=nagSkipApInactive=nagSkipDecision=nagSkipStopped=nagSkipSpeedStale=nagSkipLaneChange=nagSkipActiveSteer=nagStopCarrierTxOk=0;
   nagBlockMutex=nagBlockNativeANotReady=nagBlockEpoch=nagBlockFreshMask=nagBlockInvalidMsg=nagSendError=0;
   nagLastTxOkMs=nagMaxTxGapMs=nagSessionTxOk=0; nagSessionStartMs=0;
   nagLastSkipReason=NAG_SKIP_NONE; nagLastSkipMs=0; nagLastTxBlockReason=NATIVE_A_TX_OK; nagLastTxBlockMs=0;

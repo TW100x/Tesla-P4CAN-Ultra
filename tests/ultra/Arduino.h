@@ -31,6 +31,7 @@ bool canMaintenanceActive(){return false;}
 bool activeProfileIsYl(){return yl;}
 int p4CanBusB(){return yl?0:1;}
 bool p4CanAllRunning(){return true;}
+bool p4CanRequiredRunning(){return p4CanAllRunning();}
 bool twaiNonSummonAdmissionOpen(){return true;}
 int xSemaphoreTake(int,int){if(held)return 0;held=true;return 1;}
 void xSemaphoreGive(int){assert(held);held=false;}

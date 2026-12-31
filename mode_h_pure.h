@@ -481,10 +481,11 @@ struct ModeHStatePure {
 static inline ModeHConfigPure modeHDefaultConfigPure() {
   ModeHConfigPure c = {};
   // Preserve the established Human Interaction ramp/interact/correction shape,
-  // but Rev.4 owns its primary envelope and cadence.
+  // tuned conservatively for Model Y L + FSD 14.3.8: gentle 1.10–1.55 Nm primary
+  // peaks, 0.10–0.40 Nm opposite carrier, and THRESHOLD HO=1 (no HO=2).
   c.base = modeHBaseRev1PlusConfigPure();
-  c.base.peakMinRaw = 180u;              // 1.80 Nm
-  c.base.peakMaxRaw = 260u;              // 2.60 Nm
+  c.base.peakMinRaw = 110u;              // 1.10 Nm
+  c.base.peakMaxRaw = 155u;              // 1.55 Nm
   c.base.waitMinMs = 900u;               // 0.90 s
   c.base.waitMaxMs = 3000u;              // 3.00 s
   c.base.refractoryMinMs = 500u;         // 0.50 s
@@ -492,10 +493,10 @@ static inline ModeHConfigPure modeHDefaultConfigPure() {
   c.base.directionPersistencePct = 0u;   // Rev.4 uses fixed 80/20 direction bias.
   c.base.hoOverridePct = 0u;             // Rev.4 owns the HO decision below.
   c.carrierMinRaw = 10u;                 // 0.10 Nm
-  c.carrierMaxRaw = 60u;                 // 0.60 Nm
-  c.hoPolicy = MH_HO_TIERED_1_2;
+  c.carrierMaxRaw = 40u;                 // 0.40 Nm
+  c.hoPolicy = MH_HO_THRESHOLD_1;        // HO=1 max; never emits HO=2 by default
   c.ho1ThresholdRaw = 40u;               // 0.40 Nm
-  c.ho2ThresholdRaw = 200u;              // 2.00 Nm
+  c.ho2ThresholdRaw = 200u;              // 2.00 Nm (stored, unused in THRESHOLD_HO1)
   c.visualRescueEnabled = true;
   c.visualRescueDelayMs = 500u;
   return c;
@@ -523,6 +524,20 @@ static inline bool modeHMigrateV17DefaultPure(ModeHConfigPure &c) {
       c.ho1ThresholdRaw == 40u && c.ho2ThresholdRaw == 175u &&
       c.visualRescueEnabled && c.visualRescueDelayMs == 500u;
   if (!exactV17Default) return false;
+  c = modeHDefaultConfigPure();
+  return true;
+}
+
+static inline bool modeHMigrateV18DefaultPure(ModeHConfigPure &c) {
+  const bool exactV18Default =
+      c.base.peakMinRaw == 180u && c.base.peakMaxRaw == 260u &&
+      c.base.waitMinMs == 900u && c.base.waitMaxMs == 3000u &&
+      c.base.refractoryMinMs == 500u && c.base.refractoryMaxMs == 1500u &&
+      c.carrierMinRaw == 10u && c.carrierMaxRaw == 60u &&
+      c.hoPolicy == MH_HO_TIERED_1_2 &&
+      c.ho1ThresholdRaw == 40u && c.ho2ThresholdRaw == 200u &&
+      c.visualRescueEnabled && c.visualRescueDelayMs == 500u;
+  if (!exactV18Default) return false;
   c = modeHDefaultConfigPure();
   return true;
 }
@@ -674,7 +689,10 @@ static inline uint16_t modeHCarrierOutputPure(
     return sourceRaw;
   }
 
-  const int32_t magnitude = stockAbs + (int32_t)s.lastCarrierMagnitudeRaw;
+  int32_t magnitude = stockAbs + (int32_t)s.lastCarrierMagnitudeRaw;
+  if (c.base.peakMaxRaw > 0u && magnitude > (int32_t)c.base.peakMaxRaw) {
+    magnitude = (int32_t)c.base.peakMaxRaw;
+  }
   const int32_t oppositeSigned = stockSigned > 0 ? -magnitude : magnitude;
   s.lastCarrierApplied = true;
   return modeHBaseClampRawPure((int32_t)MODE_H_BASE_TORQUE_CENTER_RAW + oppositeSigned);

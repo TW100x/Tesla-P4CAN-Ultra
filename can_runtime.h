@@ -208,6 +208,7 @@ static void invalidateCanTxStateForCanARecovery() {
   }
   nagExactEchoReset();
   nagHumanRuntimeReset(true);
+  nagSteerGuardReset();
 }
 
 static void invalidateCanTxStateForCanBRecovery() {
@@ -216,6 +217,7 @@ static void invalidateCanTxStateForCanBRecovery() {
   if (invalidatesNagGate) {
     nagExactEchoReset();
     nagHumanRuntimeReset(true);
+    nagSteerGuardReset();
   }
 }
 
@@ -225,6 +227,7 @@ static void invalidateCanTxStateForFullRecovery() {
   invalidateCanTxStateInternal(SUMMON_BUS_BOTH);
   nagExactEchoReset();
   nagHumanRuntimeReset(true);
+  nagSteerGuardReset();
 }
 
 static void recordTwaiBusOffSnapshot(const twai_status_info_t &st, uint32_t now) {
