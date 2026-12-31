@@ -9,147 +9,122 @@ static constexpr uint8_t GEAR_R = 2u;
 static constexpr uint8_t GEAR_N = 3u;
 static constexpr uint8_t GEAR_D = 4u;
 
-static void testParkStartFsdAndThreePointTurn() {
+static void testParkWaitDoesNotBurnLaunchTimer() {
   R79DmsLaunchGuardStatePure s = {};
 
-  // 1. In Park before FSD/AP engages: OFF
-  auto d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, false, true, GEAR_P, true, true, 0, 1000u);
-  assert(!d.allowed && d.reason == R79_DMS_GUARD_OFF_PURE);
-
-  // 2. Tap "Start FSD from Park": FSD flips active while still in P (0 km/h)
-  r79DmsLaunchGuardObserveApPure(s, true, true, 2000u);
-  d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_P, true, true, 0, 2000u);
-  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DRIVE_GEAR_PURE);
-
-  // Even 10 seconds in Park while FSD is active: STILL blocked!
-  d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_P, true, true, 0, 12000u);
-  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DRIVE_GEAR_PURE);
-
-  // 3. Reset and test Park -> D -> creep -> >2 km/h -> >=3 s sequence
-  r79DmsLaunchGuardResetPure(s);
-  r79DmsLaunchGuardObserveApPure(s, true, true, 10000u);
-
-  // t=+0.5s: shifts to D, still 0 km/h
-  d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_D, true, true, 0, 10500u);
-  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_SPEED_PURE);
-
-  // t=+1.5s: creeping at exactly 2.00 km/h (boundary must still hold!)
-  d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_D, true, true, 200, 11500u);
-  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_SPEED_PURE);
-
-  // t=+2.5s: rolling at 4.00 km/h (> 2.00 km/h), but within first 3000 ms of FSD/AP
-  d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_D, true, true, 400, 12500u);
-  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DELAY_PURE);
-  assert(d.remainingDelayMs == 500u);
-
-  // t=+2.999s: still 1 ms left
-  d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_D, true, true, 600, 12999u);
-  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DELAY_PURE);
-  assert(d.remainingDelayMs == 1u);
-
-  // t=+3.000s: D gear, > 2.00 km/h, >= 3000 ms -> ACTIVE & LATCHED!
-  d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_D, true, true, 600, 13000u);
-  assert(d.allowed && d.reason == R79_DMS_GUARD_ACTIVE_PURE);
-  assert(d.remainingDelayMs == 0u);
-  assert(s.launchedInDrive);
-
-  // 4. Mid-drive red-light stop in D (0 km/h while FSD stays active): stays ACTIVE!
-  d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_D, true, true, 0, 45000u);
-  assert(d.allowed && d.reason == R79_DMS_GUARD_ACTIVE_PURE);
-
-  // 5. Autonomous FSD 3-point U-turn (D -> R -> D) while FSD remains active:
-  //    stays smoothly ACTIVE (does NOT flap bit43 0->1->0 mid-turn!)
-  r79DmsLaunchGuardObserveGearPure(s, true, GEAR_R);
-  assert(s.launchedInDrive);
-  d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_R, true, true, -450, 46000u);
-  assert(d.allowed && d.reason == R79_DMS_GUARD_ACTIVE_PURE);
-
-  // Shift back to D -> still smoothly ACTIVE
-  r79DmsLaunchGuardObserveGearPure(s, true, GEAR_D);
-  d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_D, true, true, 500, 47000u);
-  assert(d.allowed && d.reason == R79_DMS_GUARD_ACTIVE_PURE);
-
-  // 6. Destination auto-park (shifts to P) or Neutral (N) -> immediately unlatches!
-  r79DmsLaunchGuardObserveGearPure(s, true, GEAR_N);
-  assert(!s.launchedInDrive);
-  d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_N, true, true, 300, 48000u);
-  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DRIVE_GEAR_PURE);
-
-  // Re-launch, then shift to P -> immediately unlatches!
-  d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_D, true, true, 300, 49000u);
-  assert(d.allowed && d.reason == R79_DMS_GUARD_ACTIVE_PURE);
-  r79DmsLaunchGuardObserveGearPure(s, true, GEAR_P);
-  assert(!s.launchedInDrive);
-  d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_P, true, true, 0, 49500u);
-  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DRIVE_GEAR_PURE);
-}
-
-static void testReverseOutOfParkingSpot() {
-  R79DmsLaunchGuardStatePure s = {};
-
-  // Start FSD from Park in a head-in spot: P -> R (signed negative speed on 0x257!)
+  // Tap "Start FSD from Park" at t=1000ms; car waits 5s in P for pedestrian
   r79DmsLaunchGuardObserveApPure(s, true, true, 1000u);
   auto d = r79DmsLaunchGuardStepPure(
       s, true, true, true, true, true, GEAR_P, true, true, 0, 1000u);
-  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DRIVE_GEAR_PURE);
+  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_GEAR_D_PURE);
 
-  // Shifts to R, still creeping at -2.00 km/h (boundary -> hold)
   d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_R, true, true, -200, 2000u);
+      s, true, true, true, true, true, GEAR_P, true, true, 0, 6000u);
+  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_GEAR_D_PURE);
+
+  // Shifts to D at t=6500ms, still 0 km/h -> timer MUST NOT have started
+  d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, true, GEAR_D, true, true, 0, 6500u);
   assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_SPEED_PURE);
 
-  // Reversing at -3.50 km/h (> 2.00 km/h magnitude), t=+2.5s -> wait 3s delay
+  // Creeping at exactly 2.00 km/h -> boundary stays WAIT_SPEED
   d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_R, true, true, -350, 3500u);
+      s, true, true, true, true, true, GEAR_D, true, true, 200, 7000u);
+  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_SPEED_PURE);
+
+  // Crosses > 2.00 km/h at t=8000ms -> 3000ms timer starts NOW (full 3000ms left!)
+  d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, true, GEAR_D, true, true, 250, 8000u);
   assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DELAY_PURE);
-  assert(d.remainingDelayMs == 500u);
+  assert(d.remainingDelayMs == 3000u);
 
-  // At t=+3.0s while moving in R at -3.50 km/h -> launches cleanly!
+  // Stops briefly for crossing pedestrian at t=9500ms -> timer resets!
   d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_R, true, true, -350, 4000u);
+      s, true, true, true, true, true, GEAR_D, true, true, 100, 9500u);
+  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_SPEED_PURE);
+  assert(!s.movingInDrive);
+
+  // Resumes moving > 2 km/h at t=10000ms -> needs full 3000ms from t=10000ms
+  d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, true, GEAR_D, true, true, 500, 10000u);
+  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DELAY_PURE);
+  assert(d.remainingDelayMs == 3000u);
+
+  d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, true, GEAR_D, true, true, 800, 12999u);
+  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DELAY_PURE);
+  assert(d.remainingDelayMs == 1u);
+
+  // t=13000ms: 3 full seconds of steady D forward motion > 2 km/h -> ACTIVE & LATCHED!
+  d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, true, GEAR_D, true, true, 1200, 13000u);
   assert(d.allowed && d.reason == R79_DMS_GUARD_ACTIVE_PURE);
+  assert(s.launchedInDrive);
 
-  // Driver manually disengages FSD to back up manually -> immediately resets!
-  r79DmsLaunchGuardObserveApPure(s, true, false, 5000u);
-  assert(!s.apSessionActive && !s.launchedInDrive);
+  // Mid-drive red light stop in D (0 km/h while FSD stays active): stays ACTIVE!
   d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, false, true, GEAR_R, true, true, -500, 5100u);
-  assert(!d.allowed && d.reason == R79_DMS_GUARD_OFF_PURE);
+      s, true, true, true, true, true, GEAR_D, true, true, 0, 45000u);
+  assert(d.allowed && d.reason == R79_DMS_GUARD_ACTIVE_PURE);
 }
 
-static void testHighwayEngageAndFailClosed() {
+static void testReverseOutThreePointTurnAndAutopark() {
   R79DmsLaunchGuardStatePure s = {};
 
-  // Highway engage in D at 80 km/h: 3s settle window
+  // 1. Reverse out of head-in parking spot (P -> R -> D): zero TX in P and R!
   auto d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_D, true, true, 8000, 50000u);
+      s, true, true, true, true, true, GEAR_P, true, true, 0, 1000u);
+  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_GEAR_D_PURE);
+
+  d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, true, GEAR_R, true, true, -500, 5000u);
+  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_GEAR_D_PURE);
+
+  // Shifts to D and moves forward > 2 km/h for 3s -> activates cleanly
+  d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, true, GEAR_D, true, true, 400, 8000u);
   assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DELAY_PURE);
   d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_D, true, true, 8000, 53000u);
+      s, true, true, true, true, true, GEAR_D, true, true, 600, 11000u);
   assert(d.allowed && d.reason == R79_DMS_GUARD_ACTIVE_PURE);
 
-  // Stale gear -> fail-closed
+  // 2. Mid-drive 3-point U-turn or destination Autopark (D -> R -> D or D -> R -> P):
+  //    R gear immediately pauses TX (zero interference with reverse / Autopark!)
+  r79DmsLaunchGuardObserveGearPure(s, true, GEAR_R);
+  assert(!s.launchedInDrive && !s.movingInDrive);
   d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, false, GEAR_D, true, true, 5000, 54000u);
-  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DRIVE_GEAR_PURE);
+      s, true, true, true, true, true, GEAR_R, true, true, -400, 20000u);
+  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_GEAR_D_PURE);
 
-  // Stale speed when requireSpeed=true -> fail-closed
+  // After U-turn shifts back to D and drives > 2 km/h for 3s -> resumes smoothly
   d = r79DmsLaunchGuardStepPure(
-      s, true, true, true, true, true, GEAR_D, true, false, 5000, 55000u);
+      s, true, true, true, true, true, GEAR_D, true, true, 500, 24000u);
+  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DELAY_PURE);
+  d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, true, GEAR_D, true, true, 900, 27000u);
+  assert(d.allowed && d.reason == R79_DMS_GUARD_ACTIVE_PURE);
+
+  // Neutral or Park immediately disarms
+  r79DmsLaunchGuardObserveGearPure(s, true, GEAR_N);
+  assert(!s.launchedInDrive);
+  d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, true, GEAR_N, true, true, 500, 28000u);
+  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_GEAR_D_PURE);
+}
+
+static void testFailClosedWraparoundAndOverlay() {
+  R79DmsLaunchGuardStatePure s = {};
+
+  // Non-FSD/AP -> OFF
+  auto d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, false, true, GEAR_D, true, true, 5000, 1000u);
+  assert(!d.allowed && d.reason == R79_DMS_GUARD_OFF_PURE);
+
+  // Stale gear / stale speed -> fail-closed
+  d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, false, GEAR_D, true, true, 5000, 2000u);
+  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_GEAR_D_PURE);
+  d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, true, GEAR_D, true, false, 5000, 3000u);
   assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_SPEED_PURE);
 
   // millis() uint32_t wraparound across 0xFFFFFFFF -> 0x00000000
@@ -158,9 +133,17 @@ static void testHighwayEngageAndFailClosed() {
   d = r79DmsLaunchGuardStepPure(
       s, true, true, true, true, true, GEAR_D, true, true, 1000, t0);
   assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DELAY_PURE);
+  assert(d.remainingDelayMs == 3000u);
+  d = r79DmsLaunchGuardStepPure(
+      s, true, true, true, true, true, GEAR_D, true, true, 1000, t0 + 2999u);
+  assert(!d.allowed && d.reason == R79_DMS_GUARD_WAIT_DELAY_PURE && d.remainingDelayMs == 1u);
   d = r79DmsLaunchGuardStepPure(
       s, true, true, true, true, true, GEAR_D, true, true, 1000, t0 + 3000u);
   assert(d.allowed && d.reason == R79_DMS_GUARD_ACTIVE_PURE);
+
+  // AP disengage immediately resets latch
+  r79DmsLaunchGuardObserveApPure(s, true, false, t0 + 4000u);
+  assert(!s.launchedInDrive && !s.movingInDrive);
 
   // Verify bit43-only overlay (bit47/18/19 untouched!)
   uint8_t stock[8] = {0x01, 0x00, 0x06, 0x00, 0x00, 0x08, 0x1E, 0x80};
@@ -171,9 +154,9 @@ static void testHighwayEngageAndFailClosed() {
 }
 
 int main() {
-  testParkStartFsdAndThreePointTurn();
-  testReverseOutOfParkingSpot();
-  testHighwayEngageAndFailClosed();
-  std::puts("PASS: test_dms_launch_guard_pure (Park-start, R reverse out, 3-point U-turn, |speed|, wraparound)");
+  testParkWaitDoesNotBurnLaunchTimer();
+  testReverseOutThreePointTurnAndAutopark();
+  testFailClosedWraparoundAndOverlay();
+  std::puts("PASS: test_dms_launch_guard_pure (D-only, post-move 3s timer, red-light latch, R/P/N guard)");
   return 0;
 }

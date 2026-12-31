@@ -1431,7 +1431,7 @@ SOFTWARE.
 </section>
  <section class="card aRows" data-group="assist" hidden>
 <div role="button" tabindex="0" data-item="nag" data-title="NAG 提醒抑制" data-icon="BellOff" data-alias="方向盘 接管 提醒" class="listrow clickable" data-panel="panelNag" id="nagSettingsRow"><div><div class="listkey">NAG 提醒抑制</div><div class="listdesc" id="setNagDesc">减少自动辅助驾驶期间方向盘上的接管提醒。</div></div><span class="chev">›</span></div>
-<div data-item="monitor" data-title="驾驶员监控" data-icon="Eye" data-alias="DMS 摄像头 关闭" class="listrow" id="driverMonitoringRow"><div><div class="listkey">关闭驾驶员监控</div><div class="listdesc" id="driverMonitoringDesc">挂入行车挡（D/R）、车速 &gt; 2 km/h 且 FSD/AP 稳定 3 秒后关闭车内摄像头监控（保护 P 挡驻车启动 FSD）。</div><div class="listdesc" id="driverMonitoringSaveState" aria-live="polite"></div></div><label class="toggle"><input id="driverMonitoringToggle" type="checkbox" disabled/><span class="track"></span></label></div>
+<div data-item="monitor" data-title="驾驶员监控" data-icon="Eye" data-alias="DMS 摄像头 关闭" class="listrow" id="driverMonitoringRow"><div><div class="listkey">关闭驾驶员监控</div><div class="listdesc" id="driverMonitoringDesc">FSD/AP 激活且挂入 D 挡前进超过 2 km/h 并稳定 3 秒后关闭车内监控（P/R/N 挡不发 0x3FD，保护驻车启动与倒车泊车）。</div><div class="listdesc" id="driverMonitoringSaveState" aria-live="polite"></div></div><label class="toggle"><input id="driverMonitoringToggle" type="checkbox" disabled/><span class="track"></span></label></div>
 </section>
   <details id="aAssist" hidden inert><summary><svg class="aIcon" width="21" height="21" aria-hidden="true"><use href="#icoRoute"/></svg>辅助驾驶<span id="apModeLabel">等待数据</span><svg class="aIcon" width="17" height="17" aria-hidden="true"><use href="#icoChevronDown"/></svg></summary>
    <div class="visuallyHidden" id="apMode"></div><div id="apModeSub"></div>
@@ -3000,12 +3000,12 @@ async function updateCountryOverrideMode(key='countryMode'){
 const driverMonitoringControl=createSettingsController({url:'/api/driver-monitoring/config',validate:enabledSettingsResponse,render:renderDriverMonitoringControl,status:message=>toggleSettingsStatus('driverMonitoringSaveState',message)});
 function renderDriverMonitoringControl(s){
   const toggle=$('driverMonitoringToggle');toggle.checked=s?.enabled===true;toggle.disabled=driverMonitoringControl.saving||driverMonitoringControl.uncertain||s?.supported!==true;
-  let desc="挂入行车挡（D/R）、车速 > 2 km/h 且 FSD/AP 稳定 3 秒后关闭车内摄像头监控（保护 P 挡驻车启动 FSD）。";
+  let desc="FSD/AP 激活且挂入 D 挡前进超过 2 km/h 并稳定 3 秒后关闭车内监控（P/R/N 挡不发 0x3FD，保护驻车启动与倒车泊车）。";
   if(s?.enabled===true){
-    if(s.active===true)desc="已生效：车内摄像头监控已关闭（挂入 P/N 挡或退出 FSD/AP 自动恢复）。";
-    else if(s.guardReason==='WAIT_DRIVE_GEAR')desc="驻车启动保护中：等待切入行车挡 D/R（P/N 挡不发送 0x3FD）。";
-    else if(s.guardReason==='WAIT_SPEED')desc="驻车启动保护中：等待起步车速超过 2 km/h。";
-    else if(s.guardReason==='WAIT_DELAY'){const sec=Math.ceil(Math.max(0,Number(s.guardDelayRemainingMs)||0)/1000);desc="驻车启动保护中：等待 FSD/AP 稳定（剩余 "+sec+" 秒）。";}
+    if(s.active===true)desc="已生效：车内摄像头监控已关闭（挂入 P/R/N 挡或退出 FSD/AP 自动恢复）。";
+    else if(s.guardReason==='WAIT_GEAR_D')desc="驻车/倒车保护中：等待切入 D 挡（P/R/N 挡不发送 0x3FD）。";
+    else if(s.guardReason==='WAIT_SPEED')desc="起步保护中：等待 D 挡车速超过 2 km/h。";
+    else if(s.guardReason==='WAIT_DELAY'){const sec=Math.ceil(Math.max(0,Number(s.guardDelayRemainingMs)||0)/1000);desc="起步稳定中：D 挡行进满 3 秒后自动接管（剩余 "+sec+" 秒）。";}
   }
   $('driverMonitoringDesc').textContent=desc;
 }
