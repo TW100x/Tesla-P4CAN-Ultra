@@ -14,6 +14,21 @@
 #define P4_FORK_STRICT_TX_ALLOWLIST  1
 #endif
 
+// DMS Park-start launch guard (prevents breaking FSD 14.3.8 "Start FSD from Park"):
+// Holds off 0x3FD mux1 bit43=0 while in Park/non-D, while vehicle speed <= 2.00 km/h,
+// or during the first 3000 ms of AP engagement. Once launched in D (>2.00 km/h & >=3 s),
+// stays latched across mid-drive red-light stops in D until AP exits, gear leaves D,
+// DMS is turned off, or CAN recovery invalidates state.
+#ifndef P4_DMS_LAUNCH_GUARD_ENABLE
+#define P4_DMS_LAUNCH_GUARD_ENABLE          1
+#endif
+#ifndef P4_DMS_LAUNCH_DELAY_MS
+#define P4_DMS_LAUNCH_DELAY_MS              3000u
+#endif
+#ifndef P4_DMS_LAUNCH_MIN_SPEED_KPH_X100
+#define P4_DMS_LAUNCH_MIN_SPEED_KPH_X100    200
+#endif
+
 // Previously removed 6 features
 #ifndef P4_ENABLE_CONTINUOUS_AP
 #define P4_ENABLE_CONTINUOUS_AP      0

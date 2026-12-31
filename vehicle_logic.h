@@ -283,12 +283,79 @@ static bool isaSuppressionControlActive() {
       apValid && apActive;
 }
 
+static bool r79FreshGearRawLocked(uint32_t now, uint8_t &rawOut);
+
+static R79DmsLaunchGuardStatePure r79DmsLaunchGuard = {};
+
+static void r79DmsLaunchGuardReset() {
+  portENTER_CRITICAL(&driverMonitoringControlMux);
+  r79DmsLaunchGuardResetPure(r79DmsLaunchGuard);
+  portEXIT_CRITICAL(&driverMonitoringControlMux);
+}
+
+static void r79DmsLaunchGuardObserveAp(bool apValid, bool apActive, uint32_t now) {
+  portENTER_CRITICAL(&driverMonitoringControlMux);
+  r79DmsLaunchGuardObserveApPure(r79DmsLaunchGuard, apValid, apActive, now);
+  portEXIT_CRITICAL(&driverMonitoringControlMux);
+}
+
+static void r79DmsLaunchGuardObserveGear(bool gearValid, uint8_t gearRaw) {
+  portENTER_CRITICAL(&driverMonitoringControlMux);
+  r79DmsLaunchGuardObserveGearPure(r79DmsLaunchGuard, gearValid, gearRaw, TESLA_GEAR_D);
+  portEXIT_CRITICAL(&driverMonitoringControlMux);
+}
+
+static R79DmsLaunchGuardDecisionPure r79DmsLaunchGuardEvaluate() {
+  const uint32_t now = (uint32_t)millis();
+  const bool enabled = driverMonitoringControlSnapshot();
+  const bool supported = activeProfileDmsNagSupported();
+
+  bool apValid = false;
+  bool apActive = false;
+  bool gearValid = false;
+  uint8_t gearRaw = TESLA_GEAR_INVALID;
+  portENTER_CRITICAL(&stateMux);
+  apValid = dasAutopilotStateValid;
+  apActive = gateAPActive;
+  gearValid = r79FreshGearRawLocked(now, gearRaw);
+  portEXIT_CRITICAL(&stateMux);
+
+#if !P4_DMS_LAUNCH_GUARD_ENABLE
+  const bool active = driverMonitoringDisablePolicyActivePure(
+      enabled, supported, apValid, apActive);
+  return {active, (uint8_t)(active ? R79_DMS_GUARD_ACTIVE_PURE : R79_DMS_GUARD_OFF_PURE), 0u};
+#else
+  const bool requireSpeed = activeProfileNagTorqueSupported();
+  bool speedValid = false;
+  uint16_t speedRaw = 0u;
+  unsigned long speedMs = 0u;
+  portENTER_CRITICAL(&nagCtxMux);
+  speedValid = nagCtx.vehicleSpeedValid;
+  speedRaw = nagCtx.vehicleSpeedRaw;
+  speedMs = nagCtx.lastVehicleSpeedMs;
+  portEXIT_CRITICAL(&nagCtxMux);
+  const bool speedFreshValid = speedValid && speedMs != 0u &&
+      (uint32_t)(now - (uint32_t)speedMs) <= R79_DMS_SPEED_FRESH_MS_PURE;
+  const int32_t speedKphX100 = speedFreshValid ? nagPartySpeedKphX100Pure(speedRaw) : 0;
+
+  portENTER_CRITICAL(&driverMonitoringControlMux);
+  const R79DmsLaunchGuardDecisionPure decision = r79DmsLaunchGuardStepPure(
+      r79DmsLaunchGuard,
+      enabled, supported,
+      apValid, apActive,
+      gearValid, gearRaw,
+      requireSpeed, speedFreshValid, speedKphX100,
+      now,
+      TESLA_GEAR_D,
+      P4_DMS_LAUNCH_DELAY_MS,
+      P4_DMS_LAUNCH_MIN_SPEED_KPH_X100);
+  portEXIT_CRITICAL(&driverMonitoringControlMux);
+  return decision;
+#endif
+}
+
 static bool r79DmsControlActive() {
-  bool apValid, apActive;
-  nagApGateSnapshot(apValid, apActive);
-  return driverMonitoringDisablePolicyActivePure(
-      driverMonitoringControlSnapshot(), activeProfileDmsNagSupported(),
-      apValid, apActive);
+  return r79DmsLaunchGuardEvaluate().allowed;
 }
 
 static inline bool r79DmsApplyFinal(uint8_t *data) {
@@ -3034,6 +3101,7 @@ static void handle280(const uint8_t *data) {
     refreshSummonDerivedStateLocked(now, countryBarrierLocked);
     portEXIT_CRITICAL(&stateMux);
     countryOverrideAuthorizationBarrierUnlock(countryBarrierLocked);
+    if (gs >= 0) r79DmsLaunchGuardObserveGear(true, gear);
     pedalMapClearSessionOnParkTransition(prevGs, gs);
 }
 
@@ -3070,6 +3138,8 @@ static void handle390(const uint8_t *data) {
     refreshSummonDerivedStateLocked(now, countryBarrierLocked);
     portEXIT_CRITICAL(&stateMux);
     countryOverrideAuthorizationBarrierUnlock(countryBarrierLocked);
+    if (route.valid && route.allow186Fallback && gs >= 0)
+      r79DmsLaunchGuardObserveGear(true, gear);
     pedalMapClearSessionOnParkTransition(prevGs, gs);
 }
 
@@ -3132,6 +3202,7 @@ static void handle921(const uint8_t *data, uint8_t dlc) {
     // Mode H never resumes an event across an AP boundary. Both engagement
     // and disengagement invalidate the current descriptor and session seed.
     nagHumanRuntimeApTransition(ap, wasAp);
+    r79DmsLaunchGuardObserveAp(true, ap, now);
 
     // A delayed Auto Blinker request must not survive a NOA ->
     // Autosteer/OFF transition. AP/NOA validity is latched until CAN A recovery;

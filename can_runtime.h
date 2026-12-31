@@ -87,6 +87,9 @@ static void invalidateCanTxStateInternal(uint8_t invalidatedBusMask) {
   // Keep Summon monitor and the R79 manual latch coherent after source reset.
   refreshSummonDerivedStateLocked(now, barrierLocked);
   portEXIT_CRITICAL(&stateMux);
+  if (inv.invalidateDas || inv.invalidateGear) {
+    r79DmsLaunchGuardReset();
+  }
   p4PublishVehicleDiagnosticContext((uint32_t)millis());
 
   if (inv.invalidateDas) {
@@ -192,6 +195,7 @@ static void invalidateNagPartySpeedState() {
   nagCtx.vehicleSpeedValid = false;
   nagCtx.lastVehicleSpeedMs = 0;
   portEXIT_CRITICAL(&nagCtxMux);
+  r79DmsLaunchGuardReset();
 }
 
 static void invalidateCanTxStateForCanARecovery() {

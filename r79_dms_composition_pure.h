@@ -29,3 +29,114 @@ static inline R79DmsStockDispositionPure r79DmsStockDispositionPure(
   if (dmsActive && !r79WorkPending) return R79_DMS_STOCK_DMS_ONLY_PURE;
   return R79_DMS_STOCK_NONE_PURE;
 }
+
+static constexpr uint32_t R79_DMS_LAUNCH_DELAY_MS_PURE = 3000u;
+static constexpr int32_t  R79_DMS_LAUNCH_MIN_SPEED_KPH_X100_PURE = 200;  // > 2.00 km/h
+static constexpr uint32_t R79_DMS_SPEED_FRESH_MS_PURE = 1000u;
+
+enum R79DmsGuardReasonPure : uint8_t {
+  R79_DMS_GUARD_OFF_PURE = 0,
+  R79_DMS_GUARD_WAIT_GEAR_D_PURE = 1,
+  R79_DMS_GUARD_WAIT_SPEED_PURE = 2,
+  R79_DMS_GUARD_WAIT_DELAY_PURE = 3,
+  R79_DMS_GUARD_ACTIVE_PURE = 4,
+};
+
+struct R79DmsLaunchGuardStatePure {
+  bool apSessionActive;
+  uint32_t apEnteredMs;
+  bool launchedInDrive;
+};
+
+struct R79DmsLaunchGuardDecisionPure {
+  bool allowed;
+  uint8_t reason;
+  uint32_t remainingDelayMs;
+};
+
+static inline const char *r79DmsGuardReasonNamePure(uint8_t reason) {
+  switch (reason) {
+    case R79_DMS_GUARD_OFF_PURE: return "OFF";
+    case R79_DMS_GUARD_WAIT_GEAR_D_PURE: return "WAIT_GEAR_D";
+    case R79_DMS_GUARD_WAIT_SPEED_PURE: return "WAIT_SPEED";
+    case R79_DMS_GUARD_WAIT_DELAY_PURE: return "WAIT_DELAY";
+    case R79_DMS_GUARD_ACTIVE_PURE: return "ACTIVE";
+    default: return "OFF";
+  }
+}
+
+static inline void r79DmsLaunchGuardResetPure(R79DmsLaunchGuardStatePure &state) {
+  state.apSessionActive = false;
+  state.apEnteredMs = 0u;
+  state.launchedInDrive = false;
+}
+
+static inline void r79DmsLaunchGuardObserveApPure(
+    R79DmsLaunchGuardStatePure &state, bool apStateValid, bool apActive, uint32_t nowMs) {
+  if (!apStateValid || !apActive) {
+    r79DmsLaunchGuardResetPure(state);
+    return;
+  }
+  if (!state.apSessionActive) {
+    state.apSessionActive = true;
+    state.apEnteredMs = nowMs;
+    state.launchedInDrive = false;
+  }
+}
+
+static inline void r79DmsLaunchGuardObserveGearPure(
+    R79DmsLaunchGuardStatePure &state, bool gearValid, uint8_t gearRaw,
+    uint8_t driveGearValue = 4u) {
+  if (!gearValid || gearRaw != driveGearValue) {
+    state.launchedInDrive = false;
+  }
+}
+
+// Park-start launch guard for DMS bit43 (UI_enableCabinCamera = 0).
+// Fail-closed: never transmits 0x3FD while in P/R/N, while gear/speed is stale,
+// while speed <= minSpeedKphX100, or during the first launchDelayMs of AP.
+// Once launched in D (> minSpeedKphX100 and >= launchDelayMs), latches for the
+// rest of the D-gear AP session so mid-drive red-light stops do not flap bit43.
+static inline R79DmsLaunchGuardDecisionPure r79DmsLaunchGuardStepPure(
+    R79DmsLaunchGuardStatePure &state,
+    bool dmsEnabled, bool profileSupported,
+    bool apStateValid, bool apActive,
+    bool gearValid, uint8_t gearRaw,
+    bool requireSpeed, bool speedFreshValid, int32_t speedKphX100,
+    uint32_t nowMs,
+    uint8_t driveGearValue = 4u,
+    uint32_t launchDelayMs = R79_DMS_LAUNCH_DELAY_MS_PURE,
+    int32_t minSpeedKphX100 = R79_DMS_LAUNCH_MIN_SPEED_KPH_X100_PURE) {
+  if (!driverMonitoringDisablePolicyActivePure(
+          dmsEnabled, profileSupported, apStateValid, apActive)) {
+    r79DmsLaunchGuardResetPure(state);
+    return {false, R79_DMS_GUARD_OFF_PURE, 0u};
+  }
+
+  if (!state.apSessionActive) {
+    state.apSessionActive = true;
+    state.apEnteredMs = nowMs;
+    state.launchedInDrive = false;
+  }
+
+  if (!gearValid || gearRaw != driveGearValue) {
+    state.launchedInDrive = false;
+    return {false, R79_DMS_GUARD_WAIT_GEAR_D_PURE, 0u};
+  }
+
+  if (state.launchedInDrive) {
+    return {true, R79_DMS_GUARD_ACTIVE_PURE, 0u};
+  }
+
+  if (requireSpeed && (!speedFreshValid || speedKphX100 <= minSpeedKphX100)) {
+    return {false, R79_DMS_GUARD_WAIT_SPEED_PURE, 0u};
+  }
+
+  const uint32_t elapsedMs = (uint32_t)(nowMs - state.apEnteredMs);
+  if (elapsedMs < launchDelayMs) {
+    return {false, R79_DMS_GUARD_WAIT_DELAY_PURE, launchDelayMs - elapsedMs};
+  }
+
+  state.launchedInDrive = true;
+  return {true, R79_DMS_GUARD_ACTIVE_PURE, 0u};
+}

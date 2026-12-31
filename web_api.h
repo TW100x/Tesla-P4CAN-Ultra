@@ -3832,11 +3832,14 @@ static void httpProfileStatus() {
 }
 
 static String driverMonitoringControlJson() {
+  const R79DmsLaunchGuardDecisionPure guard = r79DmsLaunchGuardEvaluate();
   String json;
   JsonWriterArduino jw(json);
   jw.boolean("enabled", driverMonitoringControlSnapshot());
   jw.boolean("supported", activeProfileDmsNagSupported());
-  jw.boolean("active", r79DmsControlActive());
+  jw.boolean("active", guard.allowed);
+  jw.string("guardReason", r79DmsGuardReasonNamePure(guard.reason));
+  jw.u32("guardDelayRemainingMs", guard.remainingDelayMs);
   jw.finish();
   return json;
 }
@@ -6917,10 +6920,13 @@ static String labLiteSnapshotToJson() {
   jw.boolean("dasStateValid", dasStateValid);
   jw.u32("dasAgeMs", dasLast ? now - dasLast : 999999UL);
   jw.endObject();
+  const R79DmsLaunchGuardDecisionPure dmsGuard = r79DmsLaunchGuardEvaluate();
   jw.beginObject("dmsNag");
   jw.boolean("supported", activeProfileDmsNagSupported());
   jw.boolean("enabled", dmsNagEnabled);
-  jw.boolean("active", r79DmsControlActive());
+  jw.boolean("active", dmsGuard.allowed);
+  jw.string("guardReason", r79DmsGuardReasonNamePure(dmsGuard.reason));
+  jw.u32("guardDelayRemainingMs", dmsGuard.remainingDelayMs);
   jw.boolean("stockValid", dmsStockValid);
   jw.u32("stockBit43", dmsStockBit43);
   jw.boolean("txValid", dmsTxValid);
