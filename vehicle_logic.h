@@ -312,11 +312,11 @@ static R79DmsLaunchGuardDecisionPure r79DmsLaunchGuardEvaluate() {
 
   bool apValid = false;
   bool apActive = false;
+  nagApGateSnapshot(apValid, apActive);
+
   bool gearValid = false;
   uint8_t gearRaw = TESLA_GEAR_INVALID;
   portENTER_CRITICAL(&stateMux);
-  apValid = dasAutopilotStateValid;
-  apActive = gateAPActive;
   gearValid = r79FreshGearRawLocked(now, gearRaw);
   portEXIT_CRITICAL(&stateMux);
 
