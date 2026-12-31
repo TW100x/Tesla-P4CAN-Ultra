@@ -459,7 +459,7 @@ static void ultraStrobeTick() {
   }
 
   bool sentOk = false;
-  if (!canTxAdministrativeHold && !canUsbPassive() && p4CanAllRunning() &&
+  if (!canTxAdministrativeHold && !canUsbPassive() && p4CanRequiredRunning() &&
       canTxBarrierState.epoch == epoch && (uStrobeRunning || isRelease) &&
       (use3c2 ? uStrobe3c2Valid : uStrobeTplValid) &&
       (P4_BODY != p4CanBusB() || twaiNonSummonAdmissionOpen())) {

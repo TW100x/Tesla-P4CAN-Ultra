@@ -37,19 +37,46 @@ static bool lightingApSnapshot(uint32_t now) {
   return valid && ms!=0u && lightingApGateActivePure(ap,valid,state,ms,now);
 }
 static void lightingSettingsLoad(){
-#if !P4_ENABLE_LIGHTING
+#if defined(P4_ENABLE_LIGHTING) && !P4_ENABLE_LIGHTING
   return;
 #endif
   Preferences p;uint32_t raw=0;
   if(p.begin("features",true)){raw=p.getUInt("lighting",0);p.end();}
   if((raw&~0x107u)==0u&&(raw&0x100u)&&((raw>>1)&3u)<=2u){lightingPermission=(raw&1u)!=0;lightingBrakeMode=(raw>>1)&3u;}
+#if defined(P4_ENABLE_DYNAMIC_BRAKE) && !P4_ENABLE_DYNAMIC_BRAKE
+  lightingBrakeMode=0;
+#endif
 }
 static bool lightingSettingsSave(bool permission,uint8_t brakeMode){
+#if defined(P4_ENABLE_DYNAMIC_BRAKE) && !P4_ENABLE_DYNAMIC_BRAKE
+  brakeMode=0;
+#endif
   if(brakeMode>2u||!canTxBarrierMutex||xSemaphoreTake(canTxBarrierMutex,pdMS_TO_TICKS(100))!=pdTRUE)return false;
   Preferences p;bool saved=false;
   if(p.begin("features",false)){const uint32_t value=0x100u|(permission?1u:0u)|(uint32_t(brakeMode)<<1);saved=p.putUInt("lighting",value)==sizeof(uint32_t)&&p.getUInt("lighting",0)==value;p.end();}
   if(saved){portENTER_CRITICAL(&lightingSettingsMux);if(permission!=lightingPermission||!permission){lightingState.run={};lightingState.train={};}if(brakeMode!=lightingBrakeMode)lightingDynHighResetPure(lightingState.dynamic);lightingPermission=permission;lightingBrakeMode=brakeMode;portEXIT_CRITICAL(&lightingSettingsMux);}
   xSemaphoreGive(canTxBarrierMutex);return saved;
+}
+static bool lightingSetManualRun(bool run){
+  const uint32_t now=millis();
+  const bool ap=lightingApSnapshot(now);
+  if(!canTxBarrierMutex||xSemaphoreTake(canTxBarrierMutex,pdMS_TO_TICKS(100))!=pdTRUE)return false;
+  bool ok=true;
+  portENTER_CRITICAL(&lightingSettingsMux);
+  if(run){
+    if(lightingPermission && ap && activeTurnSignalVariant==TURN_SIGNAL_STALK){
+      lightingState.run.running=true;
+      lightingState.run.lastEdgeMs=now?now:1u;
+    }else{
+      ok=false;
+    }
+  }else{
+    lightingState.run={};
+    lightingState.train={};
+  }
+  portEXIT_CRITICAL(&lightingSettingsMux);
+  xSemaphoreGive(canTxBarrierMutex);
+  return ok;
 }
 static void lightingObserve(uint8_t bus,uint32_t id,uint8_t dlc,const uint8_t *data,uint32_t epoch,uint32_t ms){
   if(!data||dlc>8u||id>0x7ffu||epoch==0u)return;
@@ -86,14 +113,21 @@ static void lightingObserve(uint8_t bus,uint32_t id,uint8_t dlc,const uint8_t *d
 }
 static bool ultraWiperRequested(uint32_t now);
 static void ultraWiperSent();
+static inline bool lightingCanReady() {
+#if defined(P4_FORK_STRICT_TX_ALLOWLIST)
+  return p4CanRequiredRunning();
+#else
+  return p4CanAllRunning();
+#endif
+}
 static void lightingService(){
-#if !P4_ENABLE_LIGHTING
+#if defined(P4_ENABLE_LIGHTING) && !P4_ENABLE_LIGHTING
   return;
 #endif
   const uint32_t now=millis();
   if(!canTxBarrierMutex||xSemaphoreTake(canTxBarrierMutex,0)!=pdTRUE)return;
   const uint32_t epoch=canTxBarrierState.epoch;
-  const bool transport=!canTxAdministrativeHold&&!canUsbPassive()&&p4CanAllRunning()&&epoch!=0u&&(P4_BODY!=p4CanBusB()||twaiNonSummonAdmissionOpen());
+  const bool transport=!canTxAdministrativeHold&&!canUsbPassive()&&lightingCanReady()&&epoch!=0u&&(P4_BODY!=p4CanBusB()||twaiNonSummonAdmissionOpen());
   const bool ap=lightingApSnapshot(now);
   portENTER_CRITICAL(&stateMux);
   const uint8_t gear=gear118Raw;const uint32_t gearMs=gear118Ms;

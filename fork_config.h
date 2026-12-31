@@ -3,6 +3,8 @@
 // Keeps ONLY:
 //   - DMS disable (0x3FD mux1 bit43 on VH / CAN 1)
 //   - Nag Killer torque mode (0x370 ONLY on PARTY / CAN 3; TSL9 0x399 & scroll 0x3C2 disabled)
+//   - AP Forced High Beam (0x3E9 / 0x249 on VH / CAN 1; dynamic brake light disabled)
+//   - High-Beam Strobe (0x3C2 mux1 / 0x249 on VH / CAN 1)
 //   - Read-only vehicle telemetry & diagnostics (speed/gear/torque/AP,
 //     battery health, thermal read-only view, OLED HUD & 0-100 timer,
 //     CAN inspector, research/driver-monitor capture, USB logger, board diag)
@@ -85,13 +87,16 @@
 #define P4_ENABLE_SMART_SHIFT        0
 #endif
 #ifndef P4_ENABLE_LIGHTING
-#define P4_ENABLE_LIGHTING           0
+#define P4_ENABLE_LIGHTING           1
+#endif
+#ifndef P4_ENABLE_DYNAMIC_BRAKE
+#define P4_ENABLE_DYNAMIC_BRAKE      0
 #endif
 #ifndef P4_ENABLE_WINK_WIPER
 #define P4_ENABLE_WINK_WIPER         0
 #endif
 #ifndef P4_ENABLE_STROBE
-#define P4_ENABLE_STROBE             0
+#define P4_ENABLE_STROBE             1
 #endif
 #ifndef P4_ENABLE_DRIVE_MODES
 #define P4_ENABLE_DRIVE_MODES        0

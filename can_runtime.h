@@ -610,7 +610,7 @@ static void canTaskNativeA(void* arg) {
                                      (uint32_t)millis());
     continuousApService(ContApRoute::BodyA);
     tsl9InputServiceCanA();
-    ultraStrobeTick(); // BODY 0x249 high-rate strobe directly in CAN-A (BODY) task!
+    if (!activeProfileIsYl()) ultraStrobeTick(); // BODY 0x249/0x3C2 strobe in CAN-A on Standard 3/Y; YL ticks in CAN-B
     if (activeProfileIsYl()) {
       P4_CAN_DIAG_SERVICE(p4CanBusExtra());
       p4CanDrainExtra();

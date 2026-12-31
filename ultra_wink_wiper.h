@@ -176,11 +176,16 @@ static void ultraWinkWiperObserve(uint8_t bus, uint32_t id, uint8_t dlc,
 
 // Lighting is the sole body-controls composer. Manual input has priority.
 static bool ultraWiperRequested(uint32_t now) {
+#if !P4_ENABLE_WINK_WIPER
+  (void)now;
+  return false;
+#else
   portENTER_CRITICAL(&ultraWwMux);
   const bool requested=uWiperOffEnabled && (uWiperAlways || gateAPActive) &&
       !(uWiperManualPauseUntilMs && (int32_t)(uWiperManualPauseUntilMs-now)>0);
   portEXIT_CRITICAL(&ultraWwMux);
   return requested;
+#endif
 }
 static void ultraWiperSent() {
   portENTER_CRITICAL(&ultraWwMux);

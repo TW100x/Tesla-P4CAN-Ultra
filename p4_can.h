@@ -247,6 +247,18 @@ static volatile uint32_t p4CanTxBlockedByPolicy[P4_CAN_COUNT] = {};
 static inline bool p4ForkTxAllowed(uint8_t bus, uint32_t id, uint8_t dlc, const uint8_t *data, bool extd = false, bool rtr = false) {
 #if P4_FORK_STRICT_TX_ALLOWLIST
   if (extd || rtr) return false;
+  // Physical CAN 1 (P4_BODY = VEHICLE on Model Y L, BODY on Standard 3/Y):
+  // explicit allowlist for AP Forced High Beam & High-Beam Strobe.
+  if (bus == P4_BODY) {
+#if P4_ENABLE_LIGHTING
+    if (id == 0x3E9u && dlc == 8u) return true; // AP forced high beam (DAS_bodyControls)
+    if (id == 0x249u && dlc == 4u) return true; // AP forced high beam stalk top-up
+#endif
+#if P4_ENABLE_STROBE
+    if (id == 0x249u && (dlc == 3u || dlc == 4u)) return true; // Classic stalk strobe
+    if (id == 0x3C2u && dlc == 8u && data && (data[0] & 0x03u) == 1u) return true; // Wheel button strobe
+#endif
+  }
   if (bus == p4CanBusA()) {
     if (activeProfileIsYl()) {
       if (id == 0x370u && dlc == 8u) return true; // Nag Killer torque ONLY (YL PARTY)
