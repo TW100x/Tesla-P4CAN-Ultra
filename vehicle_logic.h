@@ -301,7 +301,8 @@ static void r79DmsLaunchGuardObserveAp(bool apValid, bool apActive, uint32_t now
 
 static void r79DmsLaunchGuardObserveGear(bool gearValid, uint8_t gearRaw) {
   portENTER_CRITICAL(&driverMonitoringControlMux);
-  r79DmsLaunchGuardObserveGearPure(r79DmsLaunchGuard, gearValid, gearRaw, TESLA_GEAR_D);
+  r79DmsLaunchGuardObserveGearPure(
+      r79DmsLaunchGuard, gearValid, gearRaw, TESLA_GEAR_D, TESLA_GEAR_R);
   portEXIT_CRITICAL(&driverMonitoringControlMux);
 }
 
@@ -348,7 +349,8 @@ static R79DmsLaunchGuardDecisionPure r79DmsLaunchGuardEvaluate() {
       now,
       TESLA_GEAR_D,
       P4_DMS_LAUNCH_DELAY_MS,
-      P4_DMS_LAUNCH_MIN_SPEED_KPH_X100);
+      P4_DMS_LAUNCH_MIN_SPEED_KPH_X100,
+      TESLA_GEAR_R);
   portEXIT_CRITICAL(&driverMonitoringControlMux);
   return decision;
 #endif

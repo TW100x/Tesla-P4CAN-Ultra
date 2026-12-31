@@ -36,7 +36,7 @@ static constexpr uint32_t R79_DMS_SPEED_FRESH_MS_PURE = 1000u;
 
 enum R79DmsGuardReasonPure : uint8_t {
   R79_DMS_GUARD_OFF_PURE = 0,
-  R79_DMS_GUARD_WAIT_GEAR_D_PURE = 1,
+  R79_DMS_GUARD_WAIT_DRIVE_GEAR_PURE = 1,
   R79_DMS_GUARD_WAIT_SPEED_PURE = 2,
   R79_DMS_GUARD_WAIT_DELAY_PURE = 3,
   R79_DMS_GUARD_ACTIVE_PURE = 4,
@@ -57,12 +57,22 @@ struct R79DmsLaunchGuardDecisionPure {
 static inline const char *r79DmsGuardReasonNamePure(uint8_t reason) {
   switch (reason) {
     case R79_DMS_GUARD_OFF_PURE: return "OFF";
-    case R79_DMS_GUARD_WAIT_GEAR_D_PURE: return "WAIT_GEAR_D";
+    case R79_DMS_GUARD_WAIT_DRIVE_GEAR_PURE: return "WAIT_DRIVE_GEAR";
     case R79_DMS_GUARD_WAIT_SPEED_PURE: return "WAIT_SPEED";
     case R79_DMS_GUARD_WAIT_DELAY_PURE: return "WAIT_DELAY";
     case R79_DMS_GUARD_ACTIVE_PURE: return "ACTIVE";
     default: return "OFF";
   }
+}
+
+static inline bool r79DmsGearIsDrivingPure(
+    bool gearValid, uint8_t gearRaw,
+    uint8_t driveGearValue = 4u, uint8_t reverseGearValue = 2u) {
+  return gearValid && (gearRaw == driveGearValue || gearRaw == reverseGearValue);
+}
+
+static inline int32_t r79DmsAbsSpeedKphX100Pure(int32_t speedKphX100) {
+  return speedKphX100 < 0 ? -speedKphX100 : speedKphX100;
 }
 
 static inline void r79DmsLaunchGuardResetPure(R79DmsLaunchGuardStatePure &state) {
@@ -86,17 +96,19 @@ static inline void r79DmsLaunchGuardObserveApPure(
 
 static inline void r79DmsLaunchGuardObserveGearPure(
     R79DmsLaunchGuardStatePure &state, bool gearValid, uint8_t gearRaw,
-    uint8_t driveGearValue = 4u) {
-  if (!gearValid || gearRaw != driveGearValue) {
+    uint8_t driveGearValue = 4u, uint8_t reverseGearValue = 2u) {
+  if (!r79DmsGearIsDrivingPure(gearValid, gearRaw, driveGearValue, reverseGearValue)) {
     state.launchedInDrive = false;
   }
 }
 
 // Park-start launch guard for DMS bit43 (UI_enableCabinCamera = 0).
-// Fail-closed: never transmits 0x3FD while in P/R/N, while gear/speed is stale,
-// while speed <= minSpeedKphX100, or during the first launchDelayMs of AP.
-// Once launched in D (> minSpeedKphX100 and >= launchDelayMs), latches for the
-// rest of the D-gear AP session so mid-drive red-light stops do not flap bit43.
+// Fail-closed: never transmits 0x3FD while in P/N, while gear/speed is stale,
+// while |speed| <= minSpeedKphX100 (0x257 speed is signed negative in Reverse),
+// or during the first launchDelayMs of FSD/AP. Once launched in a driving gear
+// (D or R, |speed| > minSpeedKphX100, >= launchDelayMs), stays latched across
+// mid-drive red-light stops and autonomous FSD 3-point U-turns (D <-> R) until
+// FSD/AP exits, gear shifts to P/N, DMS is turned off, or CAN recovery runs.
 static inline R79DmsLaunchGuardDecisionPure r79DmsLaunchGuardStepPure(
     R79DmsLaunchGuardStatePure &state,
     bool dmsEnabled, bool profileSupported,
@@ -106,7 +118,8 @@ static inline R79DmsLaunchGuardDecisionPure r79DmsLaunchGuardStepPure(
     uint32_t nowMs,
     uint8_t driveGearValue = 4u,
     uint32_t launchDelayMs = R79_DMS_LAUNCH_DELAY_MS_PURE,
-    int32_t minSpeedKphX100 = R79_DMS_LAUNCH_MIN_SPEED_KPH_X100_PURE) {
+    int32_t minSpeedKphX100 = R79_DMS_LAUNCH_MIN_SPEED_KPH_X100_PURE,
+    uint8_t reverseGearValue = 2u) {
   if (!driverMonitoringDisablePolicyActivePure(
           dmsEnabled, profileSupported, apStateValid, apActive)) {
     r79DmsLaunchGuardResetPure(state);
@@ -119,16 +132,17 @@ static inline R79DmsLaunchGuardDecisionPure r79DmsLaunchGuardStepPure(
     state.launchedInDrive = false;
   }
 
-  if (!gearValid || gearRaw != driveGearValue) {
+  if (!r79DmsGearIsDrivingPure(gearValid, gearRaw, driveGearValue, reverseGearValue)) {
     state.launchedInDrive = false;
-    return {false, R79_DMS_GUARD_WAIT_GEAR_D_PURE, 0u};
+    return {false, R79_DMS_GUARD_WAIT_DRIVE_GEAR_PURE, 0u};
   }
 
   if (state.launchedInDrive) {
     return {true, R79_DMS_GUARD_ACTIVE_PURE, 0u};
   }
 
-  if (requireSpeed && (!speedFreshValid || speedKphX100 <= minSpeedKphX100)) {
+  if (requireSpeed &&
+      (!speedFreshValid || r79DmsAbsSpeedKphX100Pure(speedKphX100) <= minSpeedKphX100)) {
     return {false, R79_DMS_GUARD_WAIT_SPEED_PURE, 0u};
   }
 
