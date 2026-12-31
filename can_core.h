@@ -1185,6 +1185,9 @@ static void nagCfgDefaultsModeH(NagConfig& c) {
 
 
 static void nagCfgClampAll(NagConfig& c) {
+#if P4_FORK_STRICT_TX_ALLOWLIST
+  if (c.targetId != 0x370u && c.targetId != 0x372u) c.targetId = 0x370u;
+#endif
   c.method = nagMethodSanitizePure(c.method);
   c.tsl9Sequence = tsl9SequenceSanitizePure(c.tsl9Sequence);
   c.tsl9DowngradeWindow =
@@ -1610,7 +1613,7 @@ static void nagUpdateVehicleSpeed(const uint8_t* data, uint8_t dlc) {
   portENTER_CRITICAL(&nagCtxMux);
   nagCtx.vehicleSpeedValid = valid;
   if (valid) nagCtx.vehicleSpeedRaw = raw;
-  nagCtx.lastVehicleSpeedMs = now;
+  nagCtx.lastVehicleSpeedMs = now ? now : 1u;
   portEXIT_CRITICAL(&nagCtxMux);
   if (locked) xSemaphoreGive(canTxBarrierMutex);
 }
@@ -1848,6 +1851,10 @@ static void nagProcessNativeAFrame(const struct CanFrame& rxf) {
   if (methodNow != NAG_METHOD_TORQUE_PURE) return;
 
   if (id != targetId) return;
+#if P4_FORK_STRICT_TX_ALLOWLIST
+  // Never allow Torque NAG to overwrite DAS_status (0x399) or UI_autopilotControl (0x3FD).
+  if (id != 0x370u && id != 0x372u) return;
+#endif
 
   bool en, ignoreApState;
   uint8_t modeNow;

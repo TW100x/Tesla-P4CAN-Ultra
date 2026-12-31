@@ -248,10 +248,14 @@ static inline bool p4ForkTxAllowed(uint8_t bus, uint32_t id, uint8_t dlc, const 
 #if P4_FORK_STRICT_TX_ALLOWLIST
   if (extd || rtr) return false;
   if (bus == p4CanBusA()) {
-    if (id == 0x370u && dlc == 8u) return true; // Nag Killer torque (YL PARTY / Std BODY)
-    if (id == 0x399u && dlc == 8u) return true; // Nag TSL9 hands-on relief
-    if (id == 0x3C2u && dlc == 8u && data && (data[0] & 0x03u) == 1u &&
-        !activeProfileIsYl()) return true; // TSL9 MUX1 scroll (Body on CAN A for Standard 3/Y)
+    if (activeProfileIsYl()) {
+      if ((id == 0x370u || id == 0x372u) && dlc == 8u) return true; // Nag Killer torque (YL PARTY)
+      if (id == 0x399u && dlc == 8u) return true; // Nag TSL9 hands-on relief (YL PARTY)
+      return false;
+    }
+    // Standard 3/Y CAN A is BODY
+    if (id == 0x3C2u && dlc == 8u && data && (data[0] & 0x03u) == 1u) return true; // TSL9 MUX1 scroll
+    if (id == 0x39Bu && dlc == 8u) return true; // Legacy Body TSL9 0x39B
     return false;
   }
   if (bus == p4CanBusB()) {
@@ -259,12 +263,12 @@ static inline bool p4ForkTxAllowed(uint8_t bus, uint32_t id, uint8_t dlc, const 
     if (id == 0x3FDu && dlc == 8u && data && (data[0] & 7u) == 1u && (data[5] & 0x08u) == 0u) return true;
     // TSL9 MUX1 scroll wheel input on YL (Body/VH is CAN B)
     if (id == 0x3C2u && dlc == 8u && data && (data[0] & 0x03u) == 1u &&
-        activeProfileIsYl()) return true; // TSL9 MUX1 scroll wheel input on YL (Body/VH is CAN B)
+        activeProfileIsYl()) return true;
     // Standard 3/Y TSL9 0x399 on Chassis (CAN B)
     if (id == 0x399u && dlc == 8u && !activeProfileIsYl()) return true;
     return false;
   }
-  if (!activeProfileIsYl() && bus == P4_PARTY && id == 0x370u && dlc == 8u) return true;
+  if (!activeProfileIsYl() && bus == P4_PARTY && (id == 0x370u || id == 0x372u) && dlc == 8u) return true;
   return false;
 #else
   (void)bus; (void)id; (void)dlc; (void)data; (void)extd; (void)rtr;
@@ -272,7 +276,7 @@ static inline bool p4ForkTxAllowed(uint8_t bus, uint32_t id, uint8_t dlc, const 
 #endif
 }
 
-static esp_err_t p4CanSendBusDirect(uint8_t bus, const twai_message_t *f, TickType_t wait = 0, uint8_t source = 0u) {
+[[maybe_unused]] static esp_err_t p4CanSendBusDirect(uint8_t bus, const twai_message_t *f, TickType_t wait = 0, uint8_t source = 0u) {
   (void)source;
   if (!f || bus >= P4_CAN_COUNT || !p4CanHandles[bus] || !p4CanOnline[bus]) return ESP_ERR_INVALID_STATE;
   if (f->data_length_code > 8 || f->identifier > (f->extd ? 0x1fffffffUL : 0x7ffUL)) return ESP_ERR_INVALID_ARG;

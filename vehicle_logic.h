@@ -283,44 +283,54 @@ static bool isaSuppressionControlActive() {
       apValid && apActive;
 }
 
-static bool r79FreshGearRawLocked(uint32_t now, uint8_t &rawOut);
+static void r79DmsGearSnapshot(bool &gearValidOut, uint8_t &gearRawOut, uint32_t &gearMsOut);
 
 static R79DmsLaunchGuardStatePure r79DmsLaunchGuard = {};
+static uint32_t r79DmsGuardResetGen = 0u;
 
 static void r79DmsLaunchGuardReset() {
   portENTER_CRITICAL(&driverMonitoringControlMux);
   r79DmsLaunchGuardResetPure(r79DmsLaunchGuard);
+  r79DmsGuardResetGen++;
   portEXIT_CRITICAL(&driverMonitoringControlMux);
 }
 
 static void r79DmsLaunchGuardObserveAp(bool apValid, bool apActive, uint32_t now) {
   portENTER_CRITICAL(&driverMonitoringControlMux);
-  r79DmsLaunchGuardObserveApPure(r79DmsLaunchGuard, apValid, apActive, now);
+  if (!apValid || !apActive) {
+    r79DmsLaunchGuardResetPure(r79DmsLaunchGuard);
+    r79DmsGuardResetGen++;
+  } else {
+    r79DmsLaunchGuardObserveApPure(r79DmsLaunchGuard, apValid, apActive, now);
+  }
   portEXIT_CRITICAL(&driverMonitoringControlMux);
 }
 
 static void r79DmsLaunchGuardObserveGear(bool gearValid, uint8_t gearRaw) {
   portENTER_CRITICAL(&driverMonitoringControlMux);
-  r79DmsLaunchGuardObserveGearPure(r79DmsLaunchGuard, gearValid, gearRaw, TESLA_GEAR_D);
+  if (!gearValid || gearRaw != TESLA_GEAR_D) {
+    r79DmsLaunchGuardResetPure(r79DmsLaunchGuard);
+    r79DmsGuardResetGen++;
+  }
   portEXIT_CRITICAL(&driverMonitoringControlMux);
 }
 
-static R79DmsLaunchGuardDecisionPure r79DmsLaunchGuardEvaluate() {
-  const uint32_t now = (uint32_t)millis();
-  const bool enabled = driverMonitoringControlSnapshot();
+// Read-only evaluation for HTTP GET / snapshot endpoints: never mutates CAN-owned
+// r79DmsLaunchGuard state, samples millis() AFTER reading producer timestamps, and
+// uses clamped elapsed math so cross-core scheduling jitter can never underflow.
+static R79DmsLaunchGuardDecisionPure r79DmsLaunchGuardSnapshot() {
   const bool supported = activeProfileDmsNagSupported();
-
   bool apValid = false;
   bool apActive = false;
   nagApGateSnapshot(apValid, apActive);
 
-  bool gearValid = false;
+  bool gearSeen = false;
   uint8_t gearRaw = TESLA_GEAR_INVALID;
-  portENTER_CRITICAL(&stateMux);
-  gearValid = r79FreshGearRawLocked(now, gearRaw);
-  portEXIT_CRITICAL(&stateMux);
+  uint32_t gearMs = 0u;
+  r79DmsGearSnapshot(gearSeen, gearRaw, gearMs);
 
 #if !P4_DMS_LAUNCH_GUARD_ENABLE
+  const bool enabled = driverMonitoringControlSnapshot();
   const bool active = driverMonitoringDisablePolicyActivePure(
       enabled, supported, apValid, apActive);
   return {active, (uint8_t)(active ? R79_DMS_GUARD_ACTIVE_PURE : R79_DMS_GUARD_OFF_PURE), 0u};
@@ -334,16 +344,95 @@ static R79DmsLaunchGuardDecisionPure r79DmsLaunchGuardEvaluate() {
   speedRaw = nagCtx.vehicleSpeedRaw;
   speedMs = nagCtx.lastVehicleSpeedMs;
   portEXIT_CRITICAL(&nagCtxMux);
-  const bool speedFreshValid = speedValid && speedMs != 0u &&
-      (uint32_t)(now - (uint32_t)speedMs) <= R79_DMS_SPEED_FRESH_MS_PURE;
+
+  bool enabled = false;
+  R79DmsLaunchGuardStatePure localGuard = {};
+  portENTER_CRITICAL(&driverMonitoringControlMux);
+  enabled = driverMonitoringDisableEnabled;
+  localGuard = r79DmsLaunchGuard;
+  portEXIT_CRITICAL(&driverMonitoringControlMux);
+
+  const uint32_t now = (uint32_t)millis();
+  const bool gearFreshValid = gearSeen &&
+      r79DmsTimestampFreshPure(now, gearMs, 3000u) &&
+      (gearRaw == TESLA_GEAR_P || gearRaw == TESLA_GEAR_R ||
+       gearRaw == TESLA_GEAR_N || gearRaw == TESLA_GEAR_D);
+  const bool speedFreshValid = speedValid &&
+      r79DmsTimestampFreshPure(now, (uint32_t)speedMs, R79_DMS_SPEED_FRESH_MS_PURE);
+  const int32_t speedKphX100 = speedFreshValid ? nagPartySpeedKphX100Pure(speedRaw) : 0;
+
+  return r79DmsLaunchGuardPeekPure(
+      localGuard,
+      enabled, supported,
+      apValid, apActive,
+      gearFreshValid, gearRaw,
+      requireSpeed, speedFreshValid, speedKphX100,
+      now,
+      TESLA_GEAR_D,
+      P4_DMS_LAUNCH_DELAY_MS,
+      P4_DMS_LAUNCH_MIN_SPEED_KPH_X100);
+#endif
+}
+
+// CAN-owned state transition (called only from CAN TX path via r79DmsControlActive).
+// Captures reset generation before reading producer inputs, samples millis() AFTER
+// reading producer timestamps, re-reads live driverMonitoringDisableEnabled under the
+// final spinlock, and fails closed without mutating state if a concurrent reset fired.
+static R79DmsLaunchGuardDecisionPure r79DmsLaunchGuardAdvance() {
+  const bool supported = activeProfileDmsNagSupported();
+
+#if !P4_DMS_LAUNCH_GUARD_ENABLE
+  bool apValid = false;
+  bool apActive = false;
+  nagApGateSnapshot(apValid, apActive);
+  const bool active = driverMonitoringDisablePolicyActivePure(
+      driverMonitoringControlSnapshot(), supported, apValid, apActive);
+  return {active, (uint8_t)(active ? R79_DMS_GUARD_ACTIVE_PURE : R79_DMS_GUARD_OFF_PURE), 0u};
+#else
+  uint32_t genBefore = 0u;
+  portENTER_CRITICAL(&driverMonitoringControlMux);
+  genBefore = r79DmsGuardResetGen;
+  portEXIT_CRITICAL(&driverMonitoringControlMux);
+
+  bool apValid = false;
+  bool apActive = false;
+  nagApGateSnapshot(apValid, apActive);
+
+  bool gearSeen = false;
+  uint8_t gearRaw = TESLA_GEAR_INVALID;
+  uint32_t gearMs = 0u;
+  r79DmsGearSnapshot(gearSeen, gearRaw, gearMs);
+
+  const bool requireSpeed = activeProfileNagTorqueSupported();
+  bool speedValid = false;
+  uint16_t speedRaw = 0u;
+  unsigned long speedMs = 0u;
+  portENTER_CRITICAL(&nagCtxMux);
+  speedValid = nagCtx.vehicleSpeedValid;
+  speedRaw = nagCtx.vehicleSpeedRaw;
+  speedMs = nagCtx.lastVehicleSpeedMs;
+  portEXIT_CRITICAL(&nagCtxMux);
+
+  const uint32_t now = (uint32_t)millis();
+  const bool gearFreshValid = gearSeen &&
+      r79DmsTimestampFreshPure(now, gearMs, 3000u) &&
+      (gearRaw == TESLA_GEAR_P || gearRaw == TESLA_GEAR_R ||
+       gearRaw == TESLA_GEAR_N || gearRaw == TESLA_GEAR_D);
+  const bool speedFreshValid = speedValid &&
+      r79DmsTimestampFreshPure(now, (uint32_t)speedMs, R79_DMS_SPEED_FRESH_MS_PURE);
   const int32_t speedKphX100 = speedFreshValid ? nagPartySpeedKphX100Pure(speedRaw) : 0;
 
   portENTER_CRITICAL(&driverMonitoringControlMux);
+  if (r79DmsGuardResetGen != genBefore) {
+    portEXIT_CRITICAL(&driverMonitoringControlMux);
+    return {false, R79_DMS_GUARD_OFF_PURE, 0u};
+  }
+  const bool enabled = driverMonitoringDisableEnabled;
   const R79DmsLaunchGuardDecisionPure decision = r79DmsLaunchGuardStepPure(
       r79DmsLaunchGuard,
       enabled, supported,
       apValid, apActive,
-      gearValid, gearRaw,
+      gearFreshValid, gearRaw,
       requireSpeed, speedFreshValid, speedKphX100,
       now,
       TESLA_GEAR_D,
@@ -355,7 +444,7 @@ static R79DmsLaunchGuardDecisionPure r79DmsLaunchGuardEvaluate() {
 }
 
 static bool r79DmsControlActive() {
-  return r79DmsLaunchGuardEvaluate().allowed;
+  return r79DmsLaunchGuardAdvance().allowed;
 }
 
 static inline bool r79DmsApplyFinal(uint8_t *data) {
@@ -1516,6 +1605,27 @@ static bool r79FreshGearRawLocked(uint32_t now, uint8_t &rawOut) {
          rawOut == TESLA_GEAR_N || rawOut == TESLA_GEAR_D;
 }
 
+static void r79DmsGearSnapshot(bool &gearValidOut, uint8_t &gearRawOut, uint32_t &gearMsOut) {
+  const SummonRoutePure route = activeSummonRoute();
+  gearValidOut = false;
+  gearRawOut = TESLA_GEAR_INVALID;
+  gearMsOut = 0u;
+  if (!route.valid) return;
+  portENTER_CRITICAL(&stateMux);
+  const uint32_t now = (uint32_t)millis();
+  if (gear118State >= 0 && r79DmsTimestampFreshPure(now, gear118Ms, SUMMON_GEAR_FRESH_MS)) {
+    gearValidOut = true;
+    gearRawOut = gear118Raw;
+    gearMsOut = gear118Ms;
+  } else if (route.allow186Fallback && gear186State >= 0 &&
+             r79DmsTimestampFreshPure(now, gear186Ms, SUMMON_GEAR_FRESH_MS)) {
+    gearValidOut = true;
+    gearRawOut = gear186Raw;
+    gearMsOut = gear186Ms;
+  }
+  portEXIT_CRITICAL(&stateMux);
+}
+
 // Reuse an owned TX barrier; otherwise acquire it before cancellation. No CAN I/O.
 // Fresh one-sided ACA/SPR evidence is used only to avoid entering manual
 // suppression during the first moments of a remote Summon startup. It is not a
@@ -1727,10 +1837,12 @@ static R79RuntimeStatus r79RuntimeStatusSnapshot(uint32_t now) {
   out.state = R79_TX_STATE_ACTIVE;
   out.gearRaw = TESLA_GEAR_INVALID;
 
+#if P4_ENABLE_R79_MODE
   bool stockValid = false;
   portENTER_CRITICAL(&r79LabMux);
   stockValid = r79LabStockValid;
   portEXIT_CRITICAL(&r79LabMux);
+#endif
 
   bool apActive = false;
   bool allowManualDriving = false;
@@ -1753,6 +1865,9 @@ static R79RuntimeStatus r79RuntimeStatusSnapshot(uint32_t now) {
   out.decision.txEnabled = out.decision.txEnabled && !out.postApOffHold;
 
   if (canTxAdministrativeHold) out.state = R79_TX_STATE_ADMIN_HOLD;
+#if !P4_ENABLE_R79_MODE
+  else out.state = R79_TX_STATE_SUSPENDED;
+#else
   else if (!twaiReady) out.state = R79_TX_STATE_CAN_OFFLINE;
   else if (!stockValid) out.state = R79_TX_STATE_WAIT_TEMPLATE;
   else if (!out.decision.txEnabled) out.state = R79_TX_STATE_SUSPENDED;
@@ -1761,8 +1876,8 @@ static R79RuntimeStatus r79RuntimeStatusSnapshot(uint32_t now) {
         ? R79_TX_STATE_AP_BLOCKED
         : out.apGate.reason == R79_AP_GATE_WAITING_PURE
             ? R79_TX_STATE_AP_WAIT : R79_TX_STATE_AP_UNKNOWN;
-  }
-  else out.state = R79_TX_STATE_ACTIVE;
+  } else out.state = R79_TX_STATE_ACTIVE;
+#endif
   return out;
 }
 
@@ -3084,7 +3199,7 @@ static void handle280(const uint8_t *data) {
     if (gs >= 0) {
         gear118State = (int8_t)gs;
         gear118Raw = gear;
-        gear118Ms = now;
+        gear118Ms = now ? now : 1u;
     }
 
     SummonV26CompatStatePure compat = {
@@ -3121,7 +3236,9 @@ static void handle390(const uint8_t *data) {
     prevGs = gear186State;
     gear186State = (int8_t)gs;
     gear186Raw = gear;
-    gear186Ms = now;
+    gear186Ms = now ? now : 1u;
+    const bool primary118AbsentOrStale =
+        gear118State < 0 || !r79DmsTimestampFreshPure(now, gear118Ms, SUMMON_GEAR_FRESH_MS);
 
     SummonV26CompatStatePure compat = {
         gateParked, gateSummoning, lastAca, sprSeen, last280Millis};
@@ -3138,7 +3255,7 @@ static void handle390(const uint8_t *data) {
     refreshSummonDerivedStateLocked(now, countryBarrierLocked);
     portEXIT_CRITICAL(&stateMux);
     countryOverrideAuthorizationBarrierUnlock(countryBarrierLocked);
-    if (route.valid && route.allow186Fallback && gs >= 0)
+    if (route.valid && route.allow186Fallback && primary118AbsentOrStale && gs >= 0)
       r79DmsLaunchGuardObserveGear(true, gear);
     pedalMapClearSessionOnParkTransition(prevGs, gs);
 }
@@ -3670,7 +3787,7 @@ static bool lab3f8AutosteerGateOpen(uint32_t now) {
 static bool lab3f8AnyOverrideSelected() {
 #if !P4_ENABLE_ULC && !P4_ENABLE_AUTO_LC_293
     return false;
-#endif
+#else
     uint8_t alc, blind, ulcOff; bool noConfirm, autoLc293;
     portENTER_CRITICAL(&lab3f8Mux);
     alc = lab3f8AlcMode;
@@ -3687,6 +3804,7 @@ static bool lab3f8AnyOverrideSelected() {
            ulcOff != LAB3F8_STOCK || noConfirm ||
 #endif
            autoLc293;
+#endif
 }
 
 static bool visionControlSupported() {
@@ -5266,6 +5384,10 @@ static bool driverMonitoringControlApply(bool enabled) {
     if (saved) {
         portENTER_CRITICAL(&driverMonitoringControlMux);
         driverMonitoringDisableEnabled = enabled;
+        if (!enabled) {
+            r79DmsLaunchGuardResetPure(r79DmsLaunchGuard);
+        }
+        r79DmsGuardResetGen++;
         portEXIT_CRITICAL(&driverMonitoringControlMux);
     }
     xSemaphoreGive(canTxBarrierMutex);

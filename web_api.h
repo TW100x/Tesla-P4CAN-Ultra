@@ -1156,9 +1156,12 @@ static String r79StatsToJson() {
   jw.u32("stockBit47", stockBit47);
   jw.boolean("bit47Valid", !hw3Active || stockValid);
   jw.u32("bit47", hw3Active ? stockBit47 : 1u);
+  const R79DmsLaunchGuardDecisionPure dmsSnap = r79DmsLaunchGuardSnapshot();
   jw.boolean("dmsNagSupported", activeProfileDmsNagSupported());
   jw.boolean("dmsNagEnabled", dmsNagEnabled);
-  jw.boolean("dmsNagActive", r79DmsControlActive());
+  jw.boolean("dmsNagActive", dmsSnap.allowed);
+  jw.string("dmsGuardReason", r79DmsGuardReasonNamePure(dmsSnap.reason));
+  jw.u32("dmsGuardDelayRemainingMs", dmsSnap.remainingDelayMs);
   jw.boolean("stockBit43Valid", stockValid);
   jw.u32("stockBit43", stockBit43);
   jw.boolean("effectiveBit43Valid", lastTxValid);
@@ -3832,7 +3835,7 @@ static void httpProfileStatus() {
 }
 
 static String driverMonitoringControlJson() {
-  const R79DmsLaunchGuardDecisionPure guard = r79DmsLaunchGuardEvaluate();
+  const R79DmsLaunchGuardDecisionPure guard = r79DmsLaunchGuardSnapshot();
   String json;
   JsonWriterArduino jw(json);
   jw.boolean("enabled", driverMonitoringControlSnapshot());
@@ -4762,8 +4765,13 @@ static void httpNagUpdate() {
   if (server.hasArg("targetId")) {
     char* endptr;
     long val = strtol(server.arg("targetId").c_str(), &endptr, 0);
+#if P4_FORK_STRICT_TX_ALLOWLIST
+    if (*endptr == '\0' && (val == 0x370L || val == 0x372L))
+      nc.targetId = (uint16_t)val;
+#else
     if (*endptr == '\0' && val > 0 && val <= 0x7FF)
       nc.targetId = (uint16_t)val;
+#endif
   }
   if (server.hasArg("hoRatePct")) {
     int val = server.arg("hoRatePct").toInt();
@@ -6920,7 +6928,7 @@ static String labLiteSnapshotToJson() {
   jw.boolean("dasStateValid", dasStateValid);
   jw.u32("dasAgeMs", dasLast ? now - dasLast : 999999UL);
   jw.endObject();
-  const R79DmsLaunchGuardDecisionPure dmsGuard = r79DmsLaunchGuardEvaluate();
+  const R79DmsLaunchGuardDecisionPure dmsGuard = r79DmsLaunchGuardSnapshot();
   jw.beginObject("dmsNag");
   jw.boolean("supported", activeProfileDmsNagSupported());
   jw.boolean("enabled", dmsNagEnabled);

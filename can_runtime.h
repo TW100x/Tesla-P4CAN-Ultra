@@ -87,7 +87,7 @@ static void invalidateCanTxStateInternal(uint8_t invalidatedBusMask) {
   // Keep Summon monitor and the R79 manual latch coherent after source reset.
   refreshSummonDerivedStateLocked(now, barrierLocked);
   portEXIT_CRITICAL(&stateMux);
-  if (inv.invalidateDas || inv.invalidateGear) {
+  if (inv.invalidateDas || inv.invalidateGear || inv.invalidateTemplate) {
     r79DmsLaunchGuardReset();
   }
   p4PublishVehicleDiagnosticContext((uint32_t)millis());

@@ -65,6 +65,17 @@ static inline const char *r79DmsGuardReasonNamePure(uint8_t reason) {
   }
 }
 
+static inline uint32_t r79DmsElapsedClampedPure(uint32_t nowMs, uint32_t sinceMs) {
+  const int32_t diff = (int32_t)(nowMs - sinceMs);
+  return diff > 0 ? (uint32_t)diff : 0u;
+}
+
+static inline bool r79DmsTimestampFreshPure(
+    uint32_t nowMs, uint32_t observedMs, uint32_t timeoutMs) {
+  if (observedMs == 0u) return false;
+  return r79DmsElapsedClampedPure(nowMs, observedMs) <= timeoutMs;
+}
+
 static inline void r79DmsLaunchGuardResetPure(R79DmsLaunchGuardStatePure &state) {
   state.movingInDrive = false;
   state.movingStartedMs = 0u;
@@ -93,6 +104,8 @@ static inline void r79DmsLaunchGuardObserveGearPure(
 //    and destination Autopark).
 //  - Settle timer starts ONLY after D gear AND forward speed > minSpeedKphX100
 //    hold simultaneously, so waiting in Park or standstill never burns down the timer.
+//  - Elapsed duration is clamped against minor cross-core clock skew (nowMs < sinceMs
+//    yields 0 ms, never unsigned underflow).
 //  - Once continuously moving forward in D (> minSpeedKphX100) for >= launchDelayMs,
 //    latches for the rest of the D-gear FSD/AP session (stays active at red lights in D),
 //    and immediately resets on FSD/AP exit, shifting to P/R/N, DMS off, or CAN recovery.
@@ -132,11 +145,30 @@ static inline R79DmsLaunchGuardDecisionPure r79DmsLaunchGuardStepPure(
     state.movingStartedMs = nowMs;
   }
 
-  const uint32_t elapsedMs = (uint32_t)(nowMs - state.movingStartedMs);
+  const uint32_t elapsedMs = r79DmsElapsedClampedPure(nowMs, state.movingStartedMs);
   if (elapsedMs < launchDelayMs) {
     return {false, R79_DMS_GUARD_WAIT_DELAY_PURE, launchDelayMs - elapsedMs};
   }
 
   state.launchedInDrive = true;
   return {true, R79_DMS_GUARD_ACTIVE_PURE, 0u};
+}
+
+// Side-effect-free read-only evaluation for HTTP GET / snapshot telemetry.
+// Never mutates the live CAN-owned guard state.
+static inline R79DmsLaunchGuardDecisionPure r79DmsLaunchGuardPeekPure(
+    const R79DmsLaunchGuardStatePure &state,
+    bool dmsEnabled, bool profileSupported,
+    bool apStateValid, bool apActive,
+    bool gearValid, uint8_t gearRaw,
+    bool requireSpeed, bool speedFreshValid, int32_t speedKphX100,
+    uint32_t nowMs,
+    uint8_t driveGearValue = 4u,
+    uint32_t launchDelayMs = R79_DMS_LAUNCH_DELAY_MS_PURE,
+    int32_t minSpeedKphX100 = R79_DMS_LAUNCH_MIN_SPEED_KPH_X100_PURE) {
+  R79DmsLaunchGuardStatePure copy = state;
+  return r79DmsLaunchGuardStepPure(
+      copy, dmsEnabled, profileSupported, apStateValid, apActive,
+      gearValid, gearRaw, requireSpeed, speedFreshValid, speedKphX100,
+      nowMs, driveGearValue, launchDelayMs, minSpeedKphX100);
 }
